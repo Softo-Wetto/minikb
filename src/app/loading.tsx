@@ -1,14 +1,18 @@
 export default function Loading() {
   return (
-    <div role="status" aria-live="polite" aria-label="Loading page" className="space-y-4">
-      <div className="surface-panel h-24 motion-safe:animate-pulse" />
-      <div className="grid gap-4 lg:grid-cols-3">
-        <div className="surface-card h-32 motion-safe:animate-pulse" />
-        <div className="surface-card h-32 motion-safe:animate-pulse" />
-        <div className="surface-card h-32 motion-safe:animate-pulse" />
+    <div role="status" aria-live="polite" aria-label="Loading page" className="page motion-safe:animate-pulse">
+      <div className="skeleton mb-2 h-8 w-56" />
+      <div className="skeleton mb-8 h-4 w-80 max-w-full" />
+      <div className="panel overflow-hidden">
+        {Array.from({ length: 6 }, (_, index) => (
+          <div key={index} className="flex items-center gap-4 border-b border-line px-4 py-4 last:border-b-0">
+            <div className="skeleton h-4 flex-1" />
+            <div className="skeleton hidden h-4 w-24 sm:block" />
+            <div className="skeleton hidden h-4 w-20 sm:block" />
+          </div>
+        ))}
       </div>
-      <div className="surface-card h-72 motion-safe:animate-pulse" />
-      <span className="sr-only">Loading page...</span>
+      <span className="sr-only">Loading page…</span>
     </div>
   );
 }

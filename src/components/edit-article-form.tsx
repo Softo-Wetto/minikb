@@ -1,20 +1,15 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import {
-  ArrowLeft,
-  Copy,
-  Eye,
-  FileText,
-  LockKeyhole,
-  Pin,
-  Save,
-  Tags,
-} from "lucide-react";
+import { Eye, Loader2, PencilLine } from "lucide-react";
 import AiArticleDraftButton from "@/components/ai-article-draft-button";
-import ArticleFolderPicker from "@/components/article-folder-picker";
+import {
+  ArticleDetailsFields,
+  EditorSection,
+  EditorTitleFields,
+  EditorTopBar,
+} from "@/components/article-editor-parts";
 import ArticleRecoveryBanner from "@/components/article-recovery-banner";
 import ArticleRevisionHistory from "@/components/article-revision-history";
 import ArticleTemplatePicker from "@/components/article-template-picker";
@@ -37,7 +32,7 @@ import {
   updateRecord,
 } from "@/lib/pocketbase/client";
 import type { ArticleRevision, ArticleTemplate, RawPocketBaseRecord } from "@/types/database";
-import { formatDateTime } from "@/lib/utils";
+import { relativeDatePhrase } from "@/lib/utils";
 
 type Article = {
   id: string;
@@ -90,7 +85,6 @@ export default function EditArticleForm({
   const [isInternal, setIsInternal] = useState(article.is_internal ?? true);
   const [isDraft, setIsDraft] = useState(!!article.is_draft);
   const [previewing, setPreviewing] = useState(false);
-  const [copied, setCopied] = useState(false);
   const [savingMode, setSavingMode] = useState<"publish" | "draft" | null>(null);
 
   const originalTags = useMemo(() => (article.tags || []).join(", "), [article.tags]);
@@ -180,15 +174,6 @@ export default function EditArticleForm({
   function applyTemplate(template: ArticleTemplate) {
     applyFormFields(templateToArticleFields(template, companyId));
   }
-  const stats = useMemo(() => {
-    const plain = content.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
-    const words = plain ? plain.split(" ").length : 0;
-    return {
-      words,
-      readTime: `${Math.max(1, Math.round(words / 200))} min`,
-    };
-  }, [content]);
-
   const uniqueFolders = useMemo(() => {
     return Array.from(new Set(["General", ...folders, category].filter(Boolean)));
   }, [category, folders]);
@@ -271,18 +256,39 @@ export default function EditArticleForm({
       setSavingMode(null);
     }
   }
-  async function copyArticleLink() {
-    await navigator.clipboard.writeText(`${window.location.origin}/articles/${article.id}`);
-    setCopied(true);
-    window.setTimeout(() => setCopied(false), 1400);
-  }
+  const savedAt = article.updated_at || article.created_at;
+  const status = isDirty ? "Unsaved changes" : savedAt ? `Saved ${relativeDatePhrase(savedAt)}` : undefined;
 
   return (
     <form
       onSubmit={(event) => saveArticle(event, false)}
-      className="kb-article-editor-form grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px]"
+      className="kb-article-editor mx-auto grid max-w-[88rem] gap-x-10 gap-y-10 xl:grid-cols-[minmax(0,1fr)_18rem]"
     >
-      <section className="min-w-0 overflow-visible rounded border border-slate-800 bg-slate-950/85">
+      <div className="min-w-0">
+        <EditorTopBar back={{ href: `/articles/${article.id}`, label: "Back to article" }} status={status}>
+          <button
+            type="button"
+            onClick={() => setPreviewing((value) => !value)}
+            className="btn btn-ghost btn-sm"
+            aria-pressed={previewing}
+          >
+            {previewing ? <PencilLine className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+            {previewing ? "Edit" : "Preview"}
+          </button>
+          <button
+            type="button"
+            disabled={!!savingMode}
+            onClick={(event) => saveArticle(event, true)}
+            className="btn btn-secondary btn-sm"
+          >
+            {savingMode === "draft" ? "Saving…" : article.is_draft ? "Save draft" : "Save as draft"}
+          </button>
+          <button type="submit" disabled={!!savingMode} className="btn btn-primary btn-sm">
+            {savingMode === "publish" && <Loader2 className="h-4 w-4 animate-spin" />}
+            {savingMode === "publish" ? "Publishing…" : article.is_draft ? "Publish" : "Save changes"}
+          </button>
+        </EditorTopBar>
+
         {recovery && (
           <ArticleRecoveryBanner
             snapshot={recovery}
@@ -293,239 +299,87 @@ export default function EditArticleForm({
             onDiscard={discardRecovery}
           />
         )}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 px-4 py-3">
-          <Link
-            href={`/articles/${article.id}`}
-            className="inline-flex items-center gap-2 text-sm text-slate-400 transition hover:text-white"
-          >
-            <ArrowLeft className="h-4 w-4" />
-            Back to article
-          </Link>
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => setPreviewing((value) => !value)}
-              className="inline-flex h-9 items-center gap-2 rounded border border-slate-700 px-3 text-sm font-semibold text-slate-200 transition hover:border-orange-500/50 hover:text-orange-200"
-            >
-              <Eye className="h-4 w-4" />
-              {previewing ? "Edit" : "Preview"}
-            </button>
-            <button
-              type="button"
-              onClick={copyArticleLink}
-              className="inline-flex h-9 items-center gap-2 rounded border border-slate-700 px-3 text-sm font-semibold text-slate-200 transition hover:border-orange-500/50 hover:text-orange-200"
-            >
-              <Copy className="h-4 w-4" />
-              {copied ? "Copied" : "Copy Link"}
-            </button>
-            <SaveArticleTemplateButton fields={formFields} />
-          </div>
-        </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 px-4 py-3">
-          <div>
-            <p className="text-sm font-semibold text-white">AI draft assistant</p>
-            <p className="text-sm text-slate-500">
-              Generate a new draft from a prompt and apply it to this article.
-            </p>
-          </div>
-          <AiArticleDraftButton
-            currentTitle={title}
-            currentSummary={summary}
-            currentContent={content}
-            currentCategory={category}
-            currentTags={tags}
-            onApply={(draft) => {
-              setTitle(draft.title);
-              setSummary(draft.summary);
-              setContent(draft.content);
-              setCategory(draft.category || "General");
-              setTags(draft.tags.join(", "));
-            }}
-          />
-        </div>
-
-        <div className="border-b border-slate-800 px-4 py-4">
-          <label className="mb-2 block text-sm font-medium text-white">
-            Name<span className="text-red-400">*</span>
-          </label>
-          <input
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            required
-            className="w-full rounded border border-slate-800 bg-slate-900/70 px-4 py-3 text-3xl font-medium text-white outline-none transition focus:border-orange-500/70"
-          />
-        </div>
-
-        <div className="border-b border-slate-800 px-4 py-4">
-          <label className="mb-2 block text-sm font-medium text-slate-300">
-            Summary
-          </label>
-          <textarea
-            value={summary}
-            onChange={(e) => setSummary(e.target.value)}
-            rows={3}
-            className="w-full rounded border border-slate-800 bg-slate-900/70 px-3 py-2 text-slate-200 outline-none transition focus:border-orange-500/70"
-          />
-        </div>
-
-        <div className="p-4">
-          {previewing ? (
-            <article className="min-h-[520px] rounded border border-slate-800 bg-slate-950 px-6 py-6">
-              <div className="article-content">
-                <h1>{title || "Untitled article"}</h1>
-                {summary && <p>{summary}</p>}
-                <div dangerouslySetInnerHTML={{ __html: content || "" }} />
-              </div>
-            </article>
-          ) : (
-            <RichTextEditor value={content} onChange={setContent} articleOptions={articleOptions} />
-          )}
-        </div>
-      </section>
-
-      <aside className="space-y-4">
-        <section className="rounded border border-slate-800 bg-slate-950/85">
-          <div className="border-b border-slate-800 px-4 py-4">
-            <div className="text-sm text-slate-300">
-              <span className="font-semibold">Last updated:</span>{" "}
-              {formatDateTime(article.updated_at || article.created_at)}
-            </div>
-
-            <div className="mt-4 space-y-3">
-              <button
-                type="submit"
-                disabled={!!savingMode}
-                className="inline-flex w-full items-center justify-center gap-2 rounded bg-orange-500 px-4 py-3 text-sm font-semibold text-white transition hover:bg-orange-400 disabled:opacity-50"
-              >
-                <Save className="h-4 w-4" />
-                {savingMode === "publish" ? "Publishing..." : "Publish Changes"}
-              </button>
-
-              <button
-                type="button"
-                disabled={!!savingMode}
-                onClick={(event) => saveArticle(event, true)}
-                className="inline-flex w-full items-center justify-center gap-2 rounded border border-slate-700 bg-slate-900 px-4 py-3 text-sm font-semibold text-slate-100 transition hover:border-orange-500/60 hover:text-orange-200 disabled:opacity-50"
-              >
-                <FileText className="h-4 w-4" />
-                {savingMode === "draft" ? "Saving draft..." : "Save Draft"}
-              </button>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-3 gap-2 p-4">
-            <div className="rounded border border-slate-800 bg-slate-900/40 p-3">
-              <p className="text-xs text-slate-500">Words</p>
-              <p className="mt-1 text-xl font-semibold text-white">{stats.words}</p>
-            </div>
-            <div className="rounded border border-slate-800 bg-slate-900/40 p-3">
-              <p className="text-xs text-slate-500">Read Time</p>
-              <p className="mt-1 text-xl font-semibold text-white">{stats.readTime}</p>
-            </div>
-            <div className="rounded border border-slate-800 bg-slate-900/40 p-3">
-              <p className="text-xs text-slate-500">Status</p>
-              <p className="mt-1 text-xl font-semibold text-white">
-                {isDraft ? "Draft" : "Live"}
-              </p>
-            </div>
-          </div>
-        </section>
-
-        <section className="rounded border border-slate-800 bg-slate-950/85">
-          <div className="flex items-center gap-2 border-b border-slate-800 px-4 py-3">
-            <FileText className="h-4 w-4 text-orange-300" />
-            <h2 className="text-sm font-semibold text-white">Article Meta</h2>
-          </div>
-
-          <div className="space-y-4 p-4">
-            <div>
-              <label className="mb-2 block text-sm font-medium text-white">
-                Company
-              </label>
-              <select
-                value={companyId}
-                onChange={(e) => setCompanyId(e.target.value)}
-                className="w-full rounded border border-slate-800 bg-slate-900/70 px-3 py-2 text-sm text-white outline-none transition focus:border-orange-500/70"
-              >
-                <option value="">No company</option>
-                {companies.map((company) => (
-                  <option key={company.id} value={company.id}>
-                    {company.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <ArticleFolderPicker
-              value={category}
-              folders={uniqueFolders}
-              onChange={setCategory}
+        {previewing ? (
+          <article className="mx-auto max-w-3xl">
+            <h1 className="text-[2rem] font-semibold leading-tight tracking-[-0.02em] text-fg">
+              {title || "Untitled article"}
+            </h1>
+            {summary && <p className="mt-3 text-[1.0625rem] leading-relaxed text-fg-2">{summary}</p>}
+            <hr className="my-8 border-line" />
+            <div className="article-content" dangerouslySetInnerHTML={{ __html: content || "" }} />
+          </article>
+        ) : (
+          <>
+            <EditorTitleFields
+              title={title}
+              onTitleChange={setTitle}
+              summary={summary}
+              onSummaryChange={setSummary}
             />
+            <RichTextEditor value={content} onChange={setContent} articleOptions={articleOptions} />
+          </>
+        )}
+      </div>
 
-            <div>
-              <label className="mb-2 flex items-center gap-2 text-sm font-medium text-white">
-                <Tags className="h-4 w-4 text-orange-300" />
-                Tags
-              </label>
-              <input
-                value={tags}
-                onChange={(e) => setTags(e.target.value)}
-                placeholder="comma, separated, tags"
-                className="w-full rounded border border-slate-800 bg-slate-900/70 px-3 py-2 text-sm text-white outline-none transition placeholder:text-slate-500 focus:border-orange-500/70"
-              />
-            </div>
-          </div>
-        </section>
+      <aside className="min-w-0 space-y-6">
+        <EditorSection title="Details">
+          <ArticleDetailsFields
+            companies={companies}
+            companyId={companyId}
+            onCompanyChange={setCompanyId}
+            folders={uniqueFolders}
+            category={category}
+            onCategoryChange={setCategory}
+            tags={tags}
+            onTagsChange={setTags}
+            isPinned={isPinned}
+            onPinnedChange={setIsPinned}
+            isInternal={isInternal}
+            onInternalChange={setIsInternal}
+          />
+        </EditorSection>
 
-        <section className="rounded border border-slate-800 bg-slate-950/85 p-4">
+        <EditorSection title="Versions">
+          <ArticleRevisionHistory revisions={revisions} onRestore={restoreRevision} />
+        </EditorSection>
+
+        <EditorSection title="Template" action={<SaveArticleTemplateButton fields={formFields} />}>
           <div className="space-y-3">
-            <label className="flex items-center justify-between gap-3 rounded border border-slate-800 bg-slate-900/40 px-3 py-3 text-sm text-slate-300">
-              <span className="inline-flex items-center gap-2">
-                <Pin className="h-4 w-4 text-orange-300" />
-                Pinned
-              </span>
-              <input
-                type="checkbox"
-                checked={isPinned}
-                onChange={(e) => setIsPinned(e.target.checked)}
-              />
-            </label>
-
-            <label className="flex items-center justify-between gap-3 rounded border border-slate-800 bg-slate-900/40 px-3 py-3 text-sm text-slate-300">
-              <span className="inline-flex items-center gap-2">
-                <LockKeyhole className="h-4 w-4 text-orange-300" />
-                Internal only
-              </span>
-              <input
-                type="checkbox"
-                checked={isInternal}
-                onChange={(e) => setIsInternal(e.target.checked)}
-              />
-            </label>
+            <ArticleTemplatePicker
+              templates={templates}
+              hasContent={hasMeaningfulRecovery(formFields)}
+              onApply={applyTemplate}
+            />
+            <AiArticleDraftButton
+              currentTitle={title}
+              currentSummary={summary}
+              currentContent={content}
+              currentCategory={category}
+              currentTags={tags}
+              className="btn btn-ghost btn-sm -ml-2 text-fg-2"
+              onApply={(draft) => {
+                setTitle(draft.title);
+                setSummary(draft.summary);
+                setContent(draft.content);
+                setCategory(draft.category || "General");
+                setTags(draft.tags.join(", "));
+              }}
+            />
           </div>
-        </section>
+        </EditorSection>
 
-        <ArticleTemplatePicker
-          templates={templates}
-          hasContent={hasMeaningfulRecovery(formFields)}
-          onApply={applyTemplate}
-        />
-
-        <ArticleRevisionHistory revisions={revisions} onRestore={restoreRevision} />
-
-        <section className="rounded border border-red-500/20 bg-red-500/5 p-4">
-          <h2 className="text-sm font-semibold text-red-100">Danger Zone</h2>
-          <p className="mt-2 text-sm leading-6 text-red-200/75">
-            Permanently delete this KB article and its attached files.
+        <EditorSection title="Delete">
+          <p className="mb-3 text-[13px] text-fg-3">
+            Removes the article and its files for everyone.
           </p>
           <DeleteArticleButton
             articleId={article.id}
             articleTitle={article.title}
             companyId={article.company_id}
-            className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded border border-red-500/35 bg-red-500/10 px-3 py-2.5 text-sm font-semibold text-red-200 transition hover:border-red-400 hover:bg-red-500/15 disabled:opacity-50"
+            label="Delete article"
           />
-        </section>
+        </EditorSection>
       </aside>
     </form>
   );

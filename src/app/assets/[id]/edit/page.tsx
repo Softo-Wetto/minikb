@@ -1,4 +1,7 @@
+import Link from "next/link";
+import { Server } from "lucide-react";
 import AssetForm from "@/components/asset-form";
+import { EmptyState, PageHeader } from "@/components/ui";
 import { settleConcurrent } from "@/lib/concurrent-loaders";
 import { getRecord, getRecords } from "@/lib/pocketbase/server";
 import { requireEditor } from "@/lib/auth";
@@ -30,14 +33,20 @@ export default async function EditAssetPage({
 
   if (!asset) {
     return (
-      <div className="rounded border border-slate-800 bg-slate-950 p-8 text-slate-300">
-        Asset not found.
+      <div className="page-narrow">
+        <EmptyState
+          icon={Server}
+          title="Asset not found"
+          description="It may have been deleted."
+          action={<Link href="/assets" className="btn btn-secondary">Back to assets</Link>}
+        />
       </div>
     );
   }
 
   return (
-    <div className="max-w-6xl">
+    <div className="page-narrow">
+      <PageHeader title="Edit asset" back={{ href: `/assets/${asset.id}`, label: asset.name }} />
       <AssetForm asset={asset} companies={companies} />
     </div>
   );

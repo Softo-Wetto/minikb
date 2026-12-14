@@ -1,10 +1,16 @@
 "use client";
 
+import Link from "next/link";
 import { usePathname } from "next/navigation";
-import AppHeader from "@/components/app-header";
+import { useEffect, useState } from "react";
+import { Menu, Search } from "lucide-react";
 import AppSidebar from "@/components/app-sidebar";
+import CommandPalette from "@/components/command-palette";
+import MiniKbLogo from "@/components/minikb-logo";
+import NewMenu from "@/components/new-menu";
+import { useClientContext } from "@/hooks/use-client-context";
 
-type Profile = {
+export type ShellProfile = {
   id: string;
   username: string | null;
   full_name: string | null;
@@ -12,29 +18,120 @@ type Profile = {
   role: "admin" | "editor" | "viewer";
 };
 
+function isTypingTarget(target: EventTarget | null) {
+  const element = target as HTMLElement | null;
+  return Boolean(
+    element &&
+      (element.isContentEditable ||
+        ["INPUT", "TEXTAREA", "SELECT"].includes(element.tagName)),
+  );
+}
+
 export default function AppShell({
   children,
   profile,
 }: {
   children: React.ReactNode;
-  profile: Profile | null;
+  profile: ShellProfile | null;
 }) {
   const pathname = usePathname();
+  const context = useClientContext();
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  // The drawer belongs to the route it was opened on, so navigating closes it.
+  const [drawerOpenOn, setDrawerOpenOn] = useState<string | null>(null);
+  const drawerOpen = drawerOpenOn === pathname;
   const isAuthPage = pathname.startsWith("/login");
+  const canEdit = profile?.role === "admin" || profile?.role === "editor";
+
+  useEffect(() => {
+    if (isAuthPage) return;
+
+    function onKeyDown(event: KeyboardEvent) {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setPaletteOpen((value) => !value);
+        return;
+      }
+
+      if (event.key === "/" && !event.metaKey && !event.ctrlKey && !isTypingTarget(event.target)) {
+        event.preventDefault();
+        setPaletteOpen(true);
+      }
+    }
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isAuthPage]);
+
+  useEffect(() => {
+    if (!drawerOpen) return;
+
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") setDrawerOpenOn(null);
+    }
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [drawerOpen]);
 
   if (isAuthPage) {
-    return <main className="min-h-screen animate-fade-in">{children}</main>;
+    return <main className="min-h-dvh">{children}</main>;
   }
 
+  function openSearch() {
+    setDrawerOpenOn(null);
+    setPaletteOpen(true);
+  }
+
+  const sidebar = <AppSidebar profile={profile} context={context} onOpenSearch={openSearch} />;
+
   return (
-    <>
-      <AppHeader profile={profile} />
-      <div className="minikb-workspace relative flex min-h-[calc(100vh-4rem)] w-full overflow-x-clip">
-        <AppSidebar role={profile?.role ?? "viewer"} />
-        <main className="minikb-main relative min-w-0 flex-1 animate-slide-up px-4 py-5 sm:px-5 lg:px-6 lg:py-6 2xl:px-8" style={{ animationDuration: "240ms" }}>
-          {children}
-        </main>
+    <div className="min-h-dvh">
+      <aside className="minikb-sidebar fixed inset-y-0 left-0 z-30 hidden border-r border-line bg-surface lg:block">
+        {sidebar}
+      </aside>
+
+      {drawerOpen && (
+        <div className="fixed inset-0 z-[70] lg:hidden">
+          <div className="dialog-backdrop animate-fade-in" onClick={() => setDrawerOpenOn(null)} aria-hidden="true" />
+          <aside
+            aria-label="Navigation"
+            className="minikb-sidebar animate-drawer-in relative z-[81] h-full max-w-[85vw] border-r border-line bg-surface"
+          >
+            {sidebar}
+          </aside>
+        </div>
+      )}
+
+      <div className="minikb-workspace flex min-h-dvh min-w-0 flex-col overflow-x-clip lg:pl-64">
+        <header className="minikb-topbar sticky top-0 z-20 flex shrink-0 items-center gap-1 border-b border-line bg-canvas/95 px-2 lg:hidden">
+          <button
+            type="button"
+            onClick={() => setDrawerOpenOn(pathname)}
+            aria-label="Open navigation"
+            className="btn btn-ghost btn-icon"
+          >
+            <Menu />
+          </button>
+          <Link href="/" className="ml-1 rounded-md" aria-label="MiniKB dashboard">
+            <MiniKbLogo />
+          </Link>
+          <div className="ml-auto flex items-center gap-1">
+            <button type="button" onClick={openSearch} aria-label="Search" className="btn btn-ghost btn-icon">
+              <Search />
+            </button>
+            {canEdit && <NewMenu variant="icon" />}
+          </div>
+        </header>
+
+        <main className="minikb-main flex-1 px-4 pb-16 pt-6 sm:px-6 lg:px-10 lg:pt-9">{children}</main>
       </div>
-    </>
+
+      <CommandPalette
+        open={paletteOpen}
+        onClose={() => setPaletteOpen(false)}
+        role={profile?.role ?? "viewer"}
+      />
+    </div>
   );
 }

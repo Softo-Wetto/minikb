@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import {
   Archive,
   Download,
@@ -8,11 +8,13 @@ import {
   FileText,
   Image as ImageIcon,
   Loader2,
+  MoreHorizontal,
   Paperclip,
   RefreshCw,
   Trash2,
 } from "lucide-react";
 import AttachmentUpload from "@/components/attachment-upload";
+import Dropdown from "@/components/dropdown";
 import {
   deleteRecord,
   replaceAttachment,
@@ -40,7 +42,7 @@ type AttachmentManagerProps = {
 };
 
 function formatFileSize(bytes?: number | null) {
-  if (!bytes || bytes < 1) return "Unknown size";
+  if (!bytes || bytes < 1) return null;
 
   const units = ["B", "KB", "MB", "GB"];
   let size = bytes;
@@ -57,24 +59,22 @@ function formatFileSize(bytes?: number | null) {
 function fileKind(mimeType?: string | null, fileName?: string | null) {
   const type = mimeType?.toLowerCase() ?? "";
   const name = fileName?.toLowerCase() ?? "";
+  const extension = name.includes(".") ? name.split(".").pop()?.toUpperCase() : undefined;
 
   if (type.includes("image") || /\.(png|jpe?g|gif|webp|svg)$/.test(name)) {
-    return { label: "Image", icon: ImageIcon, tone: "text-sky-200" };
+    return { label: extension ?? "Image", icon: ImageIcon };
   }
 
   if (type.includes("pdf") || name.endsWith(".pdf")) {
-    return { label: "PDF", icon: FileText, tone: "text-red-200" };
+    return { label: "PDF", icon: FileText };
   }
 
   if (/\.(zip|7z|rar|tar|gz)$/.test(name)) {
-    return { label: "Archive", icon: Archive, tone: "text-violet-200" };
+    return { label: extension ?? "Archive", icon: Archive };
   }
 
-  return { label: mimeType || "File", icon: Paperclip, tone: "text-orange-200" };
+  return { label: extension ?? "File", icon: Paperclip };
 }
-
-const actionClassName =
-  "inline-flex h-8 min-w-0 cursor-pointer items-center justify-center gap-1.5 rounded-md border border-slate-700 bg-slate-950/55 px-2.5 text-xs font-semibold text-slate-300 transition hover:border-orange-400/60 hover:bg-slate-900 hover:text-orange-100 disabled:cursor-not-allowed disabled:opacity-55";
 
 export default function AttachmentManager({
   attachments,
@@ -87,11 +87,6 @@ export default function AttachmentManager({
   const [replacingId, setReplacingId] = useState<string | null>(null);
   const replacementInputRef = useRef<HTMLInputElement>(null);
   const replacementTargetRef = useRef<AttachmentItem | null>(null);
-
-  const totalSize = useMemo(
-    () => items.reduce((sum, item) => sum + (item.file_size ?? 0), 0),
-    [items],
-  );
 
   function fileUrl(file: AttachmentItem) {
     const url = getPocketBaseFileUrl(
@@ -174,6 +169,124 @@ export default function AttachmentManager({
         onChange={handleReplacement}
       />
 
+      {items.length === 0 && !canManage && (
+        <p className="text-sm text-fg-3">No files attached.</p>
+      )}
+
+      {items.length > 0 && (
+        <ul className="divide-line overflow-hidden rounded-lg border border-line">
+          {items.map((file) => {
+            const url = fileUrl(file);
+            const kind = fileKind(file.mime_type, file.file_name);
+            const size = formatFileSize(file.file_size);
+            const Icon = kind.icon;
+            const busy = deletingId === file.id || replacingId === file.id;
+
+            return (
+              <li
+                key={file.id}
+                className="group relative flex items-center gap-3 px-3 py-2.5 transition-colors hover:bg-surface-2"
+              >
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-surface-3 text-fg-2">
+                  {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Icon className="h-4 w-4" />}
+                </span>
+
+                <div className="min-w-0 flex-1">
+                  {url ? (
+                    <a
+                      href={url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="stretched-link block truncate text-sm font-medium text-fg"
+                      title={file.file_name}
+                    >
+                      {file.file_name}
+                    </a>
+                  ) : (
+                    <p className="truncate text-sm font-medium text-fg" title={file.file_name}>
+                      {file.file_name}
+                    </p>
+                  )}
+                  <p className="mt-0.5 text-[13px] text-fg-3">
+                    {replacingId === file.id
+                      ? "Replacing…"
+                      : deletingId === file.id
+                        ? "Deleting…"
+                        : [kind.label, size].filter(Boolean).join(" · ")}
+                  </p>
+                </div>
+
+                <div className="relative z-10 flex shrink-0 items-center gap-0.5">
+                  {url && (
+                    <>
+                      <a
+                        href={url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="btn btn-ghost btn-icon btn-sm hidden sm:inline-flex"
+                        aria-label={`Open ${file.file_name}`}
+                        title="Open"
+                      >
+                        <ExternalLink className="h-4 w-4" />
+                      </a>
+                      <a
+                        href={url}
+                        download={file.file_name}
+                        className="btn btn-ghost btn-icon btn-sm"
+                        aria-label={`Download ${file.file_name}`}
+                        title="Download"
+                      >
+                        <Download className="h-4 w-4" />
+                      </a>
+                    </>
+                  )}
+
+                  {canManage && (
+                    <Dropdown
+                      label={`More actions for ${file.file_name}`}
+                      align="end"
+                      buttonClassName="btn btn-ghost btn-icon btn-sm"
+                      buttonContent={<MoreHorizontal className="h-4 w-4" />}
+                    >
+                      {(close) => (
+                        <>
+                          <button
+                            type="button"
+                            role="menuitem"
+                            className="menu-item"
+                            disabled={busy}
+                            onClick={() => {
+                              close();
+                              chooseReplacement(file);
+                            }}
+                          >
+                            <RefreshCw />
+                            Replace file
+                          </button>
+                          <button
+                            type="button"
+                            role="menuitem"
+                            className="menu-item menu-item-danger"
+                            disabled={busy}
+                            onClick={() => {
+                              close();
+                              void deleteAttachment(file);
+                            }}
+                          >
+                            <Trash2 />
+                            Delete
+                          </button>
+                        </>
+                      )}
+                    </Dropdown>
+                  )}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
       {canManage && (
         <AttachmentUpload
           articleId={articleId}
@@ -181,117 +294,6 @@ export default function AttachmentManager({
           onUploaded={() => window.location.reload()}
         />
       )}
-
-      <div className="flex items-center justify-between gap-3 rounded-md border border-slate-800 bg-slate-900/35 px-3 py-2.5">
-        <div>
-          <p className="text-xs font-semibold text-slate-300">
-            {items.length} {items.length === 1 ? "attachment" : "attachments"}
-          </p>
-          <p className="mt-0.5 text-[11px] text-slate-600">Stored with this record</p>
-        </div>
-        <span className="rounded-md border border-slate-800 bg-slate-950/70 px-2 py-1 text-xs font-medium text-slate-400">
-          {formatFileSize(totalSize)}
-        </span>
-      </div>
-
-      {items.length === 0 && (
-        <div className="rounded-lg border border-dashed border-slate-800 px-4 py-7 text-center">
-          <Paperclip className="mx-auto h-5 w-5 text-slate-700" />
-          <p className="mt-2 text-sm font-medium text-slate-400">No files attached</p>
-          <p className="mt-1 text-xs text-slate-600">Add the first supporting file above.</p>
-        </div>
-      )}
-
-      {items.map((file) => {
-        const url = fileUrl(file);
-        const kind = fileKind(file.mime_type, file.file_name);
-        const Icon = kind.icon;
-        const isDeleting = deletingId === file.id;
-        const isReplacing = replacingId === file.id;
-
-        return (
-          <div
-            key={file.id}
-            className="group rounded-lg border border-slate-800 bg-slate-900/40 p-3 transition hover:border-slate-700 hover:bg-slate-900/65"
-          >
-            <div className="flex items-start gap-3">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-slate-800 bg-slate-950">
-                <Icon className={`h-4 w-4 ${kind.tone}`} />
-              </div>
-
-              <div className="min-w-0 flex-1">
-                {url ? (
-                  <a
-                    href={url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="block truncate text-sm font-semibold text-slate-100 transition hover:text-orange-200"
-                    title={file.file_name}
-                  >
-                    {file.file_name}
-                  </a>
-                ) : (
-                  <p className="truncate text-sm font-semibold text-slate-100" title={file.file_name}>
-                    {file.file_name}
-                  </p>
-                )}
-                <div className="mt-1 flex min-w-0 items-center gap-1.5 text-xs text-slate-500">
-                  <span className="truncate">{kind.label}</span>
-                  <span aria-hidden="true" className="text-slate-700">/</span>
-                  <span className="shrink-0">{formatFileSize(file.file_size)}</span>
-                </div>
-              </div>
-            </div>
-
-            <div className="mt-3 grid grid-cols-2 gap-2">
-              {url && (
-                <>
-                  <a href={url} target="_blank" rel="noreferrer" className={actionClassName}>
-                    <ExternalLink className="h-3.5 w-3.5" />
-                    Open
-                  </a>
-                  <a href={url} download={file.file_name} className={actionClassName}>
-                    <Download className="h-3.5 w-3.5" />
-                    Download
-                  </a>
-                </>
-              )}
-
-              {canManage && (
-                <button
-                  type="button"
-                  onClick={() => chooseReplacement(file)}
-                  disabled={isReplacing || isDeleting}
-                  className={actionClassName}
-                >
-                  {isReplacing ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    <RefreshCw className="h-3.5 w-3.5" />
-                  )}
-                  {isReplacing ? "Replacing" : "Replace"}
-                </button>
-              )}
-
-              {canManage && (
-                <button
-                  type="button"
-                  onClick={() => void deleteAttachment(file)}
-                  disabled={isDeleting || isReplacing}
-                  className={`${actionClassName} hover:border-red-400/70 hover:bg-red-500/10 hover:text-red-200`}
-                >
-                  {isDeleting ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    <Trash2 className="h-3.5 w-3.5" />
-                  )}
-                  {isDeleting ? "Deleting" : "Delete"}
-                </button>
-              )}
-            </div>
-          </div>
-        );
-      })}
     </div>
   );
 }

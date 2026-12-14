@@ -4,13 +4,12 @@ import { useMemo, useState } from "react";
 import {
   ArrowDown,
   ArrowUp,
-  Check,
   Folder,
   FolderPlus,
   Pencil,
   Trash2,
-  X,
 } from "lucide-react";
+import Modal from "@/components/modal";
 import {
   createRecord,
   deleteRecord,
@@ -44,6 +43,8 @@ export default function ArticleFolderManager({
   const [editingName, setEditingName] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState("");
+  const [deleting, setDeleting] = useState<ArticleFolderOption | null>(null);
+  const [moveTo, setMoveTo] = useState("General");
 
   const folderNames = useMemo(() => folders.map((folder) => folder.name), [folders]);
 
@@ -222,25 +223,19 @@ export default function ArticleFolderManager({
     }
   }
 
-  async function deleteFolder(folder: ArticleFolderOption) {
+  function startDelete(folder: ArticleFolderOption) {
     if (folder.name === "General") {
       setMessage("General cannot be deleted.");
       return;
     }
 
-    const fallback = folderNames.find((name) => name !== folder.name) || "General";
-    const replacement =
-      window.prompt(
-        `Move ${folder.articleCount} article(s) from "${folder.name}" to which folder?`,
-        fallback,
-      ) || "";
+    setDeleting(folder);
+    setMoveTo(folderNames.find((name) => name !== folder.name) || "General");
+  }
+
+  async function deleteFolder(folder: ArticleFolderOption, replacement: string) {
     const replacementName = normalizeFolder(replacement);
-
     if (!replacementName || replacementName === folder.name) return;
-
-    if (!window.confirm(`Delete "${folder.name}" and move its articles to "${replacementName}"?`)) {
-      return;
-    }
 
     setBusy(folder.name);
     setMessage("");
@@ -282,6 +277,7 @@ export default function ArticleFolderManager({
             ];
       });
 
+      setDeleting(null);
       setMessage(`Deleted ${folder.name}.`);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Unable to delete folder.");
@@ -291,172 +287,172 @@ export default function ArticleFolderManager({
   }
 
   return (
-    <div className="space-y-4">
-      <section className="surface-panel overflow-hidden rounded-2xl">
-        <div className="border-b border-slate-800 bg-slate-900/35 px-5 py-5">
-          <p className="text-xs font-semibold uppercase tracking-wide text-orange-300">
-            Knowledge Base
-          </p>
-          <h1 className="mt-2 text-3xl font-semibold tracking-tight text-white">
-            Folder Management
-          </h1>
-          <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-400">
-            Create folders, rename existing categories, delete folders by moving their
-            articles, and set the order used by article pickers and filters.
-          </p>
-        </div>
+    <div>
+      <form
+        className="mb-4 flex gap-2"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void createFolder();
+        }}
+      >
+        <label htmlFor="new-folder" className="sr-only">New folder name</label>
+        <input
+          id="new-folder"
+          value={newFolder}
+          onChange={(event) => setNewFolder(event.target.value)}
+          placeholder="New folder name"
+          className="field min-w-0 flex-1 sm:max-w-sm"
+        />
+        <button
+          type="submit"
+          disabled={busy === "create" || !normalizeFolder(newFolder)}
+          className="btn btn-primary"
+        >
+          <FolderPlus />
+          Add folder
+        </button>
+      </form>
 
-        <div className="grid gap-4 p-4 xl:grid-cols-[360px_minmax(0,1fr)]">
-          <aside className="rounded border border-slate-800 bg-slate-950/80 p-4">
-            <h2 className="flex items-center gap-2 text-sm font-semibold text-white">
-              <FolderPlus className="h-4 w-4 text-orange-300" />
-              New Folder
-            </h2>
-            <div className="mt-4 flex gap-2">
-              <input
-                value={newFolder}
-                onChange={(event) => setNewFolder(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") {
+      {message && (
+        <p role="status" className="mb-4 text-sm text-fg-2">{message}</p>
+      )}
+
+      <div className="panel divide-line overflow-hidden">
+        {folders.map((folder, index) => {
+          const isEditing = editing === folder.name;
+          const isBusy = busy === folder.name || busy === "order";
+
+          return (
+            <div key={folder.name} className="group flex items-center gap-3 px-4 py-2.5 hover:bg-surface-2/60">
+              <Folder className="h-4 w-4 shrink-0 text-fg-3" />
+
+              {isEditing ? (
+                <form
+                  className="flex min-w-0 flex-1 gap-2"
+                  onSubmit={(event) => {
                     event.preventDefault();
-                    createFolder();
-                  }
-                }}
-                placeholder="Folder name"
-                className="min-w-0 flex-1 rounded border border-slate-800 bg-slate-900/70 px-3 py-2 text-sm text-white outline-none transition placeholder:text-slate-500 focus:border-orange-500/70"
-              />
-              <button
-                type="button"
-                onClick={createFolder}
-                disabled={busy === "create" || !normalizeFolder(newFolder)}
-                className="inline-flex h-10 items-center gap-2 rounded bg-orange-500 px-3 text-sm font-semibold text-white transition hover:bg-orange-400 disabled:opacity-50"
-              >
-                Add
-              </button>
-            </div>
-
-            {message && (
-              <div className="mt-4 rounded border border-slate-800 bg-slate-900/50 px-3 py-2 text-sm text-slate-300">
-                {message}
-              </div>
-            )}
-          </aside>
-
-          <section className="overflow-hidden rounded border border-slate-800 bg-slate-950/80">
-            <div className="flex items-center justify-between border-b border-slate-800 px-4 py-3">
-              <div>
-                <h2 className="text-sm font-semibold text-white">Folders</h2>
-                <p className="mt-1 text-xs text-slate-500">
-                  {folders.length} folder{folders.length === 1 ? "" : "s"} configured or detected
-                </p>
-              </div>
-            </div>
-
-            <div className="divide-y divide-slate-800">
-              {folders.map((folder, index) => {
-                const isEditing = editing === folder.name;
-                const isBusy = busy === folder.name || busy === "order";
-
-                return (
-                  <div
-                    key={folder.name}
-                    className="grid gap-3 px-4 py-3 lg:grid-cols-[minmax(0,1fr)_110px_160px]"
-                  >
-                    <div className="min-w-0">
-                      {isEditing ? (
-                        <div className="flex gap-2">
-                          <input
-                            value={editingName}
-                            onChange={(event) => setEditingName(event.target.value)}
-                            className="min-w-0 flex-1 rounded border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white outline-none focus:border-orange-500/70"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => renameFolder(folder)}
-                            disabled={isBusy}
-                            className="inline-flex h-10 w-10 items-center justify-center rounded bg-orange-500 text-white transition hover:bg-orange-400 disabled:opacity-50"
-                            title="Save folder name"
-                          >
-                            <Check className="h-4 w-4" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setEditing(null)}
-                            className="inline-flex h-10 w-10 items-center justify-center rounded border border-slate-700 text-slate-300 transition hover:text-white"
-                            title="Cancel rename"
-                          >
-                            <X className="h-4 w-4" />
-                          </button>
-                        </div>
-                      ) : (
-                        <div className="flex min-w-0 items-center gap-3">
-                          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-900 text-orange-300 ring-1 ring-slate-800">
-                            <Folder className="h-4 w-4" />
-                          </span>
-                          <div className="min-w-0">
-                            <p className="truncate text-sm font-semibold text-white">
-                              {folder.name}
-                            </p>
-                            <p className="mt-1 text-xs text-slate-500">
-                              {folder.managed ? "Managed folder" : "Detected from articles"}
-                            </p>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="flex items-center text-sm text-slate-400">
-                      {folder.articleCount} article{folder.articleCount === 1 ? "" : "s"}
-                    </div>
-
-                    <div className="flex items-center justify-end gap-1">
-                      <button
-                        type="button"
-                        onClick={() => moveFolder(index, -1)}
-                        disabled={index === 0 || isBusy}
-                        className="inline-flex h-9 w-9 items-center justify-center rounded border border-slate-800 text-slate-400 transition hover:border-orange-500/50 hover:text-orange-200 disabled:opacity-30"
-                        title="Move up"
-                      >
-                        <ArrowUp className="h-4 w-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => moveFolder(index, 1)}
-                        disabled={index === folders.length - 1 || isBusy}
-                        className="inline-flex h-9 w-9 items-center justify-center rounded border border-slate-800 text-slate-400 transition hover:border-orange-500/50 hover:text-orange-200 disabled:opacity-30"
-                        title="Move down"
-                      >
-                        <ArrowDown className="h-4 w-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEditing(folder.name);
-                          setEditingName(folder.name);
-                        }}
-                        disabled={isBusy}
-                        className="inline-flex h-9 w-9 items-center justify-center rounded border border-slate-800 text-slate-400 transition hover:border-orange-500/50 hover:text-orange-200 disabled:opacity-30"
-                        title="Rename"
-                      >
-                        <Pencil className="h-4 w-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => deleteFolder(folder)}
-                        disabled={folder.name === "General" || isBusy}
-                        className="inline-flex h-9 w-9 items-center justify-center rounded border border-slate-800 text-slate-400 transition hover:border-red-500/50 hover:text-red-200 disabled:opacity-30"
-                        title="Delete"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    </div>
+                    void renameFolder(folder);
+                  }}
+                >
+                  <input
+                    autoFocus
+                    value={editingName}
+                    aria-label={`Rename ${folder.name}`}
+                    onChange={(event) => setEditingName(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Escape") setEditing(null);
+                    }}
+                    className="field field-sm min-w-0 flex-1"
+                  />
+                  <button type="submit" disabled={isBusy} className="btn btn-primary btn-sm">
+                    Save
+                  </button>
+                  <button type="button" onClick={() => setEditing(null)} className="btn btn-ghost btn-sm">
+                    Cancel
+                  </button>
+                </form>
+              ) : (
+                <>
+                  <p className="min-w-0 flex-1 truncate text-[0.9375rem] text-fg">{folder.name}</p>
+                  <span className="shrink-0 text-sm tabular-nums text-fg-3">
+                    {folder.articleCount} article{folder.articleCount === 1 ? "" : "s"}
+                  </span>
+                  <div className="flex shrink-0 items-center gap-0.5">
+                    <button
+                      type="button"
+                      onClick={() => moveFolder(index, -1)}
+                      disabled={index === 0 || isBusy}
+                      className="btn btn-ghost btn-icon btn-sm text-fg-3"
+                      title="Move up"
+                      aria-label={`Move ${folder.name} up`}
+                    >
+                      <ArrowUp />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => moveFolder(index, 1)}
+                      disabled={index === folders.length - 1 || isBusy}
+                      className="btn btn-ghost btn-icon btn-sm text-fg-3"
+                      title="Move down"
+                      aria-label={`Move ${folder.name} down`}
+                    >
+                      <ArrowDown />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditing(folder.name);
+                        setEditingName(folder.name);
+                      }}
+                      disabled={isBusy}
+                      className="btn btn-ghost btn-icon btn-sm text-fg-3"
+                      title="Rename"
+                      aria-label={`Rename ${folder.name}`}
+                    >
+                      <Pencil />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => startDelete(folder)}
+                      disabled={folder.name === "General" || isBusy}
+                      className="btn btn-ghost btn-icon btn-sm text-fg-3 hover:text-red-300"
+                      title={folder.name === "General" ? "General can't be deleted" : "Delete"}
+                      aria-label={`Delete ${folder.name}`}
+                    >
+                      <Trash2 />
+                    </button>
                   </div>
-                );
-              })}
+                </>
+              )}
             </div>
-          </section>
-        </div>
-      </section>
+          );
+        })}
+      </div>
+
+      <Modal
+        open={Boolean(deleting)}
+        onClose={() => setDeleting(null)}
+        size="sm"
+        title={deleting ? `Delete "${deleting.name}"?` : "Delete folder"}
+        description={
+          deleting && deleting.articleCount > 0
+            ? `Its ${deleting.articleCount} article${deleting.articleCount === 1 ? "" : "s"} will move to another folder.`
+            : "It has no articles."
+        }
+        footer={
+          <>
+            <button type="button" onClick={() => setDeleting(null)} className="btn btn-ghost">
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={!deleting || busy === deleting?.name}
+              onClick={() => deleting && void deleteFolder(deleting, moveTo)}
+              className="btn btn-danger"
+            >
+              Delete folder
+            </button>
+          </>
+        }
+      >
+        {deleting && deleting.articleCount > 0 && (
+          <div>
+            <label className="label" htmlFor="move-to-folder">Move articles to</label>
+            <select
+              id="move-to-folder"
+              value={moveTo}
+              onChange={(event) => setMoveTo(event.target.value)}
+              className="field"
+            >
+              {Array.from(new Set(["General", ...folderNames]))
+                .filter((name) => name !== deleting.name)
+                .map((name) => (
+                  <option key={name} value={name}>{name}</option>
+                ))}
+            </select>
+          </div>
+        )}
+      </Modal>
     </div>
   );
 }

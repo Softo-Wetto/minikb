@@ -2,8 +2,9 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { CheckSquare2, Lightbulb, LoaderCircle, NotebookPen } from "lucide-react";
+import { CalendarDays, CheckSquare2, Lightbulb, LoaderCircle, NotebookPen } from "lucide-react";
 import { createRecord, getCurrentAuth } from "@/lib/pocketbase/client";
+import { cn } from "@/lib/utils";
 import type { WorkItemKind } from "@/types/database";
 
 const captureKinds: Array<{
@@ -52,98 +53,92 @@ export default function QuickCapture() {
       setIsExpanded(false);
       router.refresh();
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Unable to capture this item.");
+      setError(caught instanceof Error ? caught.message : "Unable to save this item.");
     } finally {
       setIsSaving(false);
     }
   }
 
   return (
-    <section className="surface-card rounded-2xl">
-      <div className="flex flex-col gap-3 border-b border-slate-800 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h2 className="text-sm font-semibold text-white">Quick Capture</h2>
-          <p className="mt-1 text-xs text-slate-500">
-            Get it out of your head before it disappears.
-          </p>
-        </div>
-        <div className="flex rounded-lg border border-slate-800 bg-slate-950 p-1">
-          {captureKinds.map((option) => {
-            const Icon = option.icon;
-            const active = kind === option.value;
-            return (
-              <button
-                key={option.value}
-                type="button"
-                onClick={() => setKind(option.value)}
-                className={`inline-flex h-7 items-center gap-1.5 rounded px-2 text-xs font-semibold transition ${
-                  active
-                    ? "bg-orange-500/15 text-orange-200 shadow-sm"
-                    : "text-slate-500 hover:text-slate-200"
-                }`}
-              >
-                <Icon className="h-3.5 w-3.5" />
-                {option.label}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      <form onSubmit={submit} className="p-3">
-        <div className="flex gap-2">
-          <input
-            value={title}
-            onChange={(event) => setTitle(event.target.value)}
-            placeholder={
-              kind === "task"
-                ? "Add a follow-up..."
-                : kind === "note"
-                  ? "Capture a note..."
-                  : "Capture an idea..."
-            }
-            className="h-10 min-w-0 flex-1 rounded-lg border border-slate-800 bg-slate-950 px-3 text-sm text-white outline-none transition placeholder:text-slate-600 focus:border-orange-500/70"
-          />
-          <button
-            type="submit"
-            disabled={!title.trim() || isSaving}
-            className="inline-flex h-10 items-center justify-center rounded-lg bg-orange-500 px-3 text-sm font-semibold text-white transition hover:bg-orange-400 disabled:cursor-not-allowed disabled:opacity-45"
-          >
-            {isSaving ? <LoaderCircle className="h-4 w-4 animate-spin" /> : "Add"}
-          </button>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => setIsExpanded((value) => !value)}
-          className="mt-2 text-xs font-medium text-slate-500 transition hover:text-orange-200"
-        >
-          {isExpanded ? "Hide details" : "Add details or a due date"}
-        </button>
+    <form onSubmit={submit} className="mb-3">
+      <div className="rounded-lg border border-line-2 bg-field transition-colors focus-within:border-orange-400/70">
+        <input
+          value={title}
+          onChange={(event) => setTitle(event.target.value)}
+          placeholder={kind === "task" ? "Add a follow-up" : kind === "note" ? "Write a note" : "Write down an idea"}
+          aria-label="New follow-up"
+          className="h-11 w-full bg-transparent px-3 text-[0.9375rem] text-fg outline-none placeholder:text-fg-3"
+        />
 
         {isExpanded && (
-          <div className="mt-3 grid gap-2 sm:grid-cols-[minmax(0,1fr)_150px]">
+          <div className="space-y-2 px-3 pb-2">
             <textarea
               value={note}
               onChange={(event) => setNote(event.target.value)}
               rows={2}
-              placeholder="A little context helps later."
-              className="w-full resize-y rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-slate-200 outline-none transition placeholder:text-slate-600 focus:border-orange-500/70"
+              placeholder="Details"
+              aria-label="Details"
+              className="field resize-y text-sm"
             />
-            <label className="text-xs font-medium text-slate-500">
-              Due date
+            <label className="flex items-center gap-2 text-sm text-fg-2">
+              Due
               <input
                 type="date"
                 value={dueAt}
                 onChange={(event) => setDueAt(event.target.value)}
-                className="mt-1 h-10 w-full rounded-lg border border-slate-800 bg-slate-950 px-2 text-sm text-slate-200 outline-none focus:border-orange-500/70"
+                className="field field-sm w-auto"
               />
             </label>
           </div>
         )}
 
-        {error && <p className="mt-3 text-xs text-red-300">{error}</p>}
-      </form>
-    </section>
+        <div className="flex items-center gap-1 border-t border-line px-1.5 py-1.5">
+          <div role="radiogroup" aria-label="Type" className="flex items-center gap-0.5">
+            {captureKinds.map((option) => {
+              const Icon = option.icon;
+              const active = kind === option.value;
+              return (
+                <button
+                  key={option.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  onClick={() => setKind(option.value)}
+                  className={cn(
+                    "inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-[0.8125rem] font-medium transition-colors",
+                    active ? "bg-surface-3 text-fg" : "text-fg-3 hover:text-fg-2",
+                  )}
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                  {option.label}
+                </button>
+              );
+            })}
+          </div>
+          <button
+            type="button"
+            onClick={() => setIsExpanded((value) => !value)}
+            aria-pressed={isExpanded}
+            title="Add details or a due date"
+            aria-label="Add details or a due date"
+            className={cn(
+              "ml-auto inline-flex h-7 w-7 items-center justify-center rounded-md transition-colors",
+              isExpanded ? "bg-surface-3 text-fg" : "text-fg-3 hover:text-fg-2",
+            )}
+          >
+            <CalendarDays className="h-4 w-4" />
+          </button>
+          <button
+            type="submit"
+            disabled={!title.trim() || isSaving}
+            className="btn btn-primary btn-sm h-7"
+          >
+            {isSaving ? <LoaderCircle className="animate-spin" /> : "Add"}
+          </button>
+        </div>
+      </div>
+
+      {error && <p className="mt-2 text-[0.8125rem] text-red-300">{error}</p>}
+    </form>
   );
 }

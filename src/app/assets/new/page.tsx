@@ -1,4 +1,5 @@
 import AssetForm from "@/components/asset-form";
+import { PageHeader } from "@/components/ui";
 import { getRecords } from "@/lib/pocketbase/server";
 import { requireEditor } from "@/lib/auth";
 import type { Company } from "@/types/database";
@@ -26,8 +27,14 @@ export default async function NewAssetPage({
     companies = [];
   }
 
+  const company = companyId ? companies.find((item) => item.id === companyId) : undefined;
+
   return (
-    <div className="max-w-6xl">
+    <div className="page-narrow">
+      <PageHeader
+        title="New asset"
+        back={company ? { href: `/companies/${company.id}`, label: company.name } : { href: "/assets", label: "Assets" }}
+      />
       <AssetForm companies={companies} initialCompanyId={companyId} />
     </div>
   );

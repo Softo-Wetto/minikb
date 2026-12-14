@@ -1,6 +1,5 @@
-import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
 import ArticleFolderManager from "@/components/article-folder-manager";
+import { PageHeader } from "@/components/ui";
 import { requireEditor } from "@/lib/auth";
 import { getArticleFolderOptions } from "@/lib/article-folders";
 
@@ -10,15 +9,12 @@ export default async function ArticleFoldersPage() {
   const folders = await getArticleFolderOptions();
 
   return (
-    <div className="space-y-4">
-      <Link
-        href="/articles"
-        className="inline-flex items-center gap-2 text-sm text-slate-400 transition hover:text-white"
-      >
-        <ArrowLeft className="h-4 w-4" />
-        Articles
-      </Link>
-
+    <div className="page-narrow">
+      <PageHeader
+        title="Folders"
+        description="The order here is the order used in filters and folder pickers."
+        back={{ href: "/articles", label: "Articles" }}
+      />
       <ArticleFolderManager initialFolders={folders} />
     </div>
   );

@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
-import { FileUp, Loader2 } from "lucide-react";
+import { useRef, useState, type DragEvent } from "react";
+import { Loader2, Upload } from "lucide-react";
 import { createAttachment } from "@/lib/pocketbase/client";
+import { cn } from "@/lib/utils";
 
 export default function AttachmentUpload({
   articleId,
@@ -15,10 +16,11 @@ export default function AttachmentUpload({
 }) {
   const [uploading, setUploading] = useState(false);
   const [uploadCount, setUploadCount] = useState(0);
+  const [dragging, setDragging] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
 
-  async function handleUpload(e: React.ChangeEvent<HTMLInputElement>) {
-    const files = Array.from(e.target.files ?? []);
-    if (files.length === 0) return;
+  async function uploadFiles(files: File[]) {
+    if (files.length === 0 || uploading) return;
 
     setUploading(true);
     setUploadCount(files.length);
@@ -34,49 +36,57 @@ export default function AttachmentUpload({
     } catch (error) {
       alert(error instanceof Error ? error.message : "Upload failed.");
     } finally {
-      e.target.value = "";
+      if (inputRef.current) inputRef.current.value = "";
       setUploading(false);
       setUploadCount(0);
     }
   }
 
-  return (
-    <div className="rounded-lg border border-dashed border-slate-700 bg-slate-900/45 p-3.5 transition hover:border-orange-500/45 hover:bg-slate-900/65">
-      <div className="flex items-start gap-3">
-        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-orange-500/20 bg-orange-500/10 text-orange-300">
-          <FileUp className="h-4 w-4" />
-        </div>
-        <div className="min-w-0 flex-1">
-          <p className="text-sm font-semibold text-slate-100">Add files</p>
-          <p className="mt-0.5 text-xs leading-5 text-slate-500">
-            PDFs, images, exports, and supporting documents.
-          </p>
-        </div>
-      </div>
+  function handleDrop(event: DragEvent<HTMLLabelElement>) {
+    event.preventDefault();
+    setDragging(false);
+    void uploadFiles(Array.from(event.dataTransfer.files ?? []));
+  }
 
-      <label
-        className={`mt-3 inline-flex h-9 w-full items-center justify-center gap-2 rounded-md border border-slate-700 bg-slate-950/70 px-3 text-xs font-semibold text-slate-200 transition ${
-          uploading
-            ? "cursor-not-allowed opacity-60"
-            : "cursor-pointer hover:border-orange-400/55 hover:bg-slate-900 hover:text-orange-100"
-        }`}
-      >
+  return (
+    <label
+      onDragOver={(event) => {
+        event.preventDefault();
+        if (!uploading) setDragging(true);
+      }}
+      onDragLeave={() => setDragging(false)}
+      onDrop={handleDrop}
+      className={cn(
+        "flex items-center gap-3 rounded-lg border border-dashed px-4 py-3 text-sm transition-colors",
+        uploading
+          ? "cursor-progress border-line-2 text-fg-3"
+          : "cursor-pointer border-line-2 text-fg-2 hover:border-fg-3 hover:text-fg",
+        dragging && "border-accent bg-accent/5 text-fg",
+      )}
+    >
+      {uploading ? (
+        <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
+      ) : (
+        <Upload className="h-4 w-4 shrink-0 text-fg-3" />
+      )}
+      <span>
         {uploading ? (
-          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          `Uploading ${uploadCount} ${uploadCount === 1 ? "file" : "files"}…`
         ) : (
-          <FileUp className="h-3.5 w-3.5" />
+          <>
+            <span className="font-medium text-fg">Upload files</span>
+            <span className="hidden sm:inline"> or drop them here</span>
+          </>
         )}
-        {uploading
-          ? `Uploading ${uploadCount} ${uploadCount === 1 ? "file" : "files"}`
-          : "Choose files"}
-        <input
-          type="file"
-          multiple
-          onChange={handleUpload}
-          className="sr-only"
-          disabled={uploading}
-        />
-      </label>
-    </div>
+      </span>
+      <input
+        ref={inputRef}
+        type="file"
+        multiple
+        onChange={(event) => void uploadFiles(Array.from(event.target.files ?? []))}
+        className="sr-only"
+        disabled={uploading}
+      />
+    </label>
   );
 }

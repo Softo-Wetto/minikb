@@ -1,104 +1,143 @@
-import DashboardOverview from "@/components/dashboard-overview";
+import DashboardOverview, { type AttentionItem, type RecentItem } from "@/components/dashboard-overview";
 import { settleConcurrent } from "@/lib/concurrent-loaders";
 import { getRecords } from "@/lib/pocketbase/server";
 import { requireUser } from "@/lib/auth";
+import { canEdit } from "@/lib/roles";
+import { assetTypeLabel, formatDate } from "@/lib/utils";
 import type { Article, Asset, Attachment, Company, WorkItem } from "@/types/database";
 
-export default async function HomePage() {
-  await requireUser();
+const STALE_AFTER_DAYS = 90;
 
-  let safeArticles: Article[] = [];
-  let safeAssets: Asset[] = [];
-  let safeCompanies: Company[] = [];
-  let safeAttachments: Attachment[] = [];
-  let safeWorkItems: WorkItem[] = [];
+function timeOf(value?: string | null) {
+  const time = value ? new Date(value).getTime() : Number.NaN;
+  return Number.isFinite(time) ? time : 0;
+}
+
+export default async function HomePage() {
+  const profile = await requireUser();
 
   const [articlesResult, assetsResult, companiesResult, attachmentsResult, workItemsResult] = await settleConcurrent([
     () => getRecords<Article>("articles", {
-      fields: "id,title,category,summary,company_id,created_at,updated_at,is_pinned,is_internal",
+      fields: "id,title,category,summary,company_id,created_at,updated_at,is_pinned,is_internal,is_draft",
       sort: "-updated_at",
     }),
     () => getRecords<Asset>("assets", {
-      fields: "id,name,asset_type,company_id,description,created_at,updated_at",
+      fields: "id,name,asset_type,company_id,created_at,updated_at",
       sort: "-updated_at",
     }),
     () => getRecords<Company>("companies", {
-      fields: "id,name,website,description,created_at,updated_at",
+      fields: "id,name,website",
       sort: "name",
     }),
-    () => getRecords<Attachment>("attachments", {
-      fields: "id,article_id,asset_id,created_at",
-      sort: "-created_at",
-    }),
+    // Only the total is shown, so ask for a single row.
+    () => getRecords<Attachment>("attachments", { fields: "id", perPage: 1 }),
     () => getRecords<WorkItem>("work_items", {
       fields: "id,kind,status,title,note,due_at,article_id,company_id,created_by,created_at,updated_at",
       sort: "due_at",
     }),
   ]);
 
-  safeArticles = articlesResult.status === "fulfilled" ? articlesResult.value.items : [];
-  safeAssets = assetsResult.status === "fulfilled" ? assetsResult.value.items : [];
-  safeCompanies = companiesResult.status === "fulfilled" ? companiesResult.value.items : [];
-  safeAttachments = attachmentsResult.status === "fulfilled" ? attachmentsResult.value.items : [];
-  safeWorkItems = workItemsResult.status === "fulfilled" ? workItemsResult.value.items : [];
-  const categoryCount = new Set(
-    safeArticles.map((article) => article.category || "General")
-  ).size;
+  const articles = articlesResult.status === "fulfilled" ? articlesResult.value.items : [];
+  const assets = assetsResult.status === "fulfilled" ? assetsResult.value.items : [];
+  const companies = companiesResult.status === "fulfilled" ? companiesResult.value.items : [];
+  const attachmentCount = attachmentsResult.status === "fulfilled" ? attachmentsResult.value.totalItems : 0;
+  const workItems = workItemsResult.status === "fulfilled" ? workItemsResult.value.items : [];
+  const companyNames = new Map(companies.map((company) => [company.id, company.name]));
 
-  const pinnedArticles = safeArticles.filter((article) => article.is_pinned);
-  const internalArticles = safeArticles.filter((article) => article.is_internal);
-  const articleCompanyIds = new Set(
-    safeArticles.map((article) => article.company_id).filter(Boolean)
-  );
-  const assetCompanyIds = new Set(
-    safeAssets.map((asset) => asset.company_id).filter(Boolean)
-  );
+  const recentItems: RecentItem[] = [
+    ...articles.slice(0, 8).map((article) => ({
+      id: `article-${article.id}`,
+      kind: "article" as const,
+      title: article.title,
+      href: `/articles/${article.id}`,
+      meta: article.category || "General",
+      client: article.company_id ? companyNames.get(article.company_id) ?? null : null,
+      draft: Boolean(article.is_draft),
+      updatedAt: article.updated_at || article.created_at,
+    })),
+    ...assets.slice(0, 4).map((asset) => ({
+      id: `asset-${asset.id}`,
+      kind: "asset" as const,
+      title: asset.name,
+      href: `/assets/${asset.id}`,
+      meta: assetTypeLabel(asset.asset_type),
+      client: asset.company_id ? companyNames.get(asset.company_id) ?? null : null,
+      draft: false,
+      updatedAt: asset.updated_at || asset.created_at,
+    })),
+  ]
+    .sort((left, right) => timeOf(right.updatedAt) - timeOf(left.updatedAt))
+    .slice(0, 8);
 
-  const companiesWithoutDocs = safeCompanies.filter(
-    (company) => !articleCompanyIds.has(company.id)
-  );
-  const companiesWithoutAssets = safeCompanies.filter(
-    (company) => !assetCompanyIds.has(company.id)
-  );
-  const unassignedAssets = safeAssets.filter((asset) => !asset.company_id);
-  const articlesMissingSummary = safeArticles.filter(
-    (article) => !article.summary?.trim()
-  );
-  const articleTimes = safeArticles
-    .map((article) => new Date(article.updated_at || article.created_at || "").getTime())
-    .filter(Number.isFinite);
-  const latestArticleTime = articleTimes.length > 0 ? Math.max(...articleTimes) : 0;
-  const staleThreshold = latestArticleTime - 1000 * 60 * 60 * 24 * 90;
-  const staleArticles = safeArticles.filter((article) => {
-    const value = article.updated_at || article.created_at;
-    if (!value) return false;
-    const time = new Date(value).getTime();
-    return staleThreshold > 0 && Number.isFinite(time) && time < staleThreshold;
-  });
+  const articleCompanyIds = new Set(articles.map((article) => article.company_id).filter(Boolean));
+  const assetCompanyIds = new Set(assets.map((asset) => asset.company_id).filter(Boolean));
+  const latestArticleTime = Math.max(0, ...articles.map((article) => timeOf(article.updated_at || article.created_at)));
+  const staleThreshold = latestArticleTime - STALE_AFTER_DAYS * 86_400_000;
+  const companiesWithoutArticles = companies.filter((company) => !articleCompanyIds.has(company.id));
+  const companiesWithoutAssets = companies.filter((company) => !assetCompanyIds.has(company.id));
+
+  const attention: AttentionItem[] = [
+    ...companiesWithoutArticles.map((company) => ({
+      id: `no-articles-${company.id}`,
+      label: company.name,
+      reason: "Client has no articles",
+      href: `/companies/${company.id}`,
+      kind: "client" as const,
+    })),
+    ...assets
+      .filter((asset) => !asset.company_id)
+      .map((asset) => ({
+        id: `unassigned-${asset.id}`,
+        label: asset.name,
+        reason: "Asset has no client",
+        href: `/assets/${asset.id}/edit`,
+        kind: "asset" as const,
+      })),
+    ...articles
+      .filter((article) => !article.summary?.trim())
+      .map((article) => ({
+        id: `summary-${article.id}`,
+        label: article.title,
+        reason: "Missing summary",
+        href: `/articles/${article.id}/edit`,
+        kind: "article" as const,
+      })),
+    ...articles
+      .filter((article) => {
+        const time = timeOf(article.updated_at || article.created_at);
+        return staleThreshold > 0 && time > 0 && time < staleThreshold;
+      })
+      .map((article) => ({
+        id: `stale-${article.id}`,
+        label: article.title,
+        reason: `Not updated since ${formatDate(article.updated_at || article.created_at)}`,
+        href: `/articles/${article.id}/edit`,
+        kind: "article" as const,
+      })),
+  ];
+
+  const coverage = (covered: number) =>
+    companies.length > 0 ? Math.round((covered / companies.length) * 100) : 100;
 
   return (
-    <div className="space-y-4">
-      <DashboardOverview
-        articleCount={safeArticles.length}
-        assetCount={safeAssets.length}
-        companyCount={safeCompanies.length}
-        attachmentCount={safeAttachments.length}
-        categoryCount={categoryCount}
-        pinnedCount={pinnedArticles.length}
-        internalCount={internalArticles.length}
-        publicCount={safeArticles.length - internalArticles.length}
-        assignedAssetCount={safeAssets.length - unassignedAssets.length}
-        recentArticles={safeArticles.slice(0, 8)}
-        recentAssets={safeAssets.slice(0, 6)}
-        pinnedArticles={pinnedArticles.slice(0, 6)}
-        companiesWithoutDocs={companiesWithoutDocs}
-        companiesWithoutAssets={companiesWithoutAssets}
-        unassignedAssets={unassignedAssets}
-        articlesMissingSummary={articlesMissingSummary}
-        staleArticles={staleArticles}
-        assets={safeAssets}
-        workItems={safeWorkItems}
-      />
-    </div>
+    <DashboardOverview
+      canEdit={canEdit(profile.role)}
+      stats={{
+        articles: articles.length,
+        drafts: articles.filter((article) => article.is_draft).length,
+        clients: companies.length,
+        assets: assets.length,
+        files: attachmentCount,
+      }}
+      articleCoverage={coverage(companies.length - companiesWithoutArticles.length)}
+      assetCoverage={coverage(companies.length - companiesWithoutAssets.length)}
+      recentItems={recentItems}
+      attention={attention}
+      pinned={articles
+        .filter((article) => article.is_pinned)
+        .slice(0, 6)
+        .map((article) => ({ id: article.id, title: article.title, category: article.category || "General" }))}
+      workItems={workItems}
+    />
   );
 }

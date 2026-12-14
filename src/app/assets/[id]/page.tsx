@@ -1,20 +1,10 @@
 import Link from "next/link";
-import { settleConcurrent } from "@/lib/concurrent-loaders";
-import {
-  ArrowLeft,
-  Building2,
-  CalendarDays,
-  FileText,
-  HardDrive,
-  LinkIcon,
-  MapPin,
-  Network,
-  Paperclip,
-  Pencil,
-  Server,
-} from "lucide-react";
+import { ArrowLeft, Pencil, Server } from "lucide-react";
 import AttachmentManager from "@/components/attachment-manager";
+import CopyButton from "@/components/copy-button";
+import { DetailList, EmptyState } from "@/components/ui";
 import { companyWorkspaceHref } from "@/lib/client-workspace";
+import { settleConcurrent } from "@/lib/concurrent-loaders";
 import {
   equalsFilter,
   getRecord,
@@ -22,7 +12,7 @@ import {
 } from "@/lib/pocketbase/server";
 import { requireUser } from "@/lib/auth";
 import { canEdit } from "@/lib/roles";
-import { formatDate } from "@/lib/utils";
+import { assetTypeLabel, formatDate } from "@/lib/utils";
 import type { Asset, Attachment, Company, Json } from "@/types/database";
 
 function metadataObject(metadata?: Json): Record<string, unknown> {
@@ -36,12 +26,6 @@ function metadataObject(metadata?: Json): Record<string, unknown> {
 function valueOf(metadata: Record<string, unknown>, key: string) {
   const value = metadata[key];
   return typeof value === "string" && value.trim() ? value.trim() : null;
-}
-
-function assetTypeLabel(value: string) {
-  return value
-    .replace(/_/g, " ")
-    .replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
 export default async function AssetPage({
@@ -62,14 +46,17 @@ export default async function AssetPage({
 
   if (!asset) {
     return (
-      <div className="rounded border border-slate-800 bg-slate-950 p-8 text-slate-300">
-        Asset not found.
+      <div className="page">
+        <EmptyState
+          icon={Server}
+          title="Asset not found"
+          description="It may have been deleted."
+          action={<Link href="/assets" className="btn btn-secondary">Back to assets</Link>}
+        />
       </div>
     );
   }
 
-  let company: Company | null = null;
-  let attachments: Attachment[] = [];
   const metadata = metadataObject(asset.metadata);
 
   const [companyResult, attachmentsResult] = await settleConcurrent([
@@ -82,173 +69,125 @@ export default async function AssetPage({
     }),
   ]);
 
-  if (companyResult.status === "fulfilled") {
-    company = companyResult.value;
-  }
-
-  if (attachmentsResult.status === "fulfilled") {
-    attachments = attachmentsResult.value.items;
-  } else {
+  const company = companyResult.status === "fulfilled" ? companyResult.value : null;
+  const attachments = attachmentsResult.status === "fulfilled" ? attachmentsResult.value.items : [];
+  if (attachmentsResult.status === "rejected") {
     console.error("Unable to load asset attachments", attachmentsResult.reason);
   }
 
+  const editor = canEdit(profile.role);
+  const typeLabel = assetTypeLabel(asset.asset_type);
+  const notes = valueOf(metadata, "notes");
   const details = [
-    { label: "Hostname", value: valueOf(metadata, "hostname"), icon: Server },
-    { label: "IP Address", value: valueOf(metadata, "ip_address"), icon: Network },
-    { label: "URL", value: valueOf(metadata, "url"), icon: LinkIcon },
-    { label: "Serial Number", value: valueOf(metadata, "serial_number"), icon: HardDrive },
-    { label: "Location", value: valueOf(metadata, "location"), icon: MapPin },
-  ].filter((item) => item.value);
+    { label: "Hostname", value: valueOf(metadata, "hostname"), mono: true },
+    { label: "IP address", value: valueOf(metadata, "ip_address"), mono: true },
+    { label: "URL", value: valueOf(metadata, "url"), mono: false },
+    { label: "Serial number", value: valueOf(metadata, "serial_number"), mono: true },
+    { label: "Location", value: valueOf(metadata, "location"), mono: false },
+  ].filter((item): item is { label: string; value: string; mono: boolean } => Boolean(item.value));
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between gap-3">
-        <Link
-          href={company ? companyWorkspaceHref(company.id, "assets") : "/assets"}
-          className="inline-flex items-center gap-2 text-sm text-slate-400 transition hover:text-white"
-        >
-          <ArrowLeft className="h-4 w-4" />
-          {company ? company.name : "Assets"}
-        </Link>
+    <div className="page">
+      <Link
+        href={company ? companyWorkspaceHref(company.id, "assets") : "/assets"}
+        className="mb-4 inline-flex items-center gap-1 text-sm text-fg-2 transition-colors hover:text-fg"
+      >
+        <ArrowLeft className="h-4 w-4" />
+        {company ? company.name : "Assets"}
+      </Link>
 
-        {canEdit(profile.role) && (
-          <Link
-            href={`/assets/${asset.id}/edit`}
-            className="inline-flex h-9 items-center gap-2 rounded bg-orange-500 px-3 text-sm font-semibold text-white transition hover:bg-orange-400"
-          >
-            <Pencil className="h-4 w-4" />
+      <header className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+        <div className="min-w-0">
+          <div className="mb-2 flex flex-wrap items-center gap-2 text-sm">
+            <span className="badge">{typeLabel}</span>
+            {company && (
+              <Link href={`/companies/${company.id}`} className="badge badge-sky hover:brightness-125">
+                {company.name}
+              </Link>
+            )}
+          </div>
+          <h1 className="text-[1.75rem] font-semibold leading-tight tracking-[-0.015em] text-fg">
+            {asset.name}
+          </h1>
+          {asset.description && (
+            <p className="mt-2 max-w-3xl text-[1.0625rem] leading-relaxed text-fg-2">
+              {asset.description}
+            </p>
+          )}
+        </div>
+        {editor && (
+          <Link href={`/assets/${asset.id}/edit`} className="btn btn-secondary shrink-0">
+            <Pencil />
             Edit
           </Link>
         )}
-      </div>
+      </header>
 
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
-        <section className="rounded border border-slate-800 bg-slate-950/85">
-          <div className="border-b border-slate-800 px-6 py-6">
-            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
-              <span className="rounded bg-slate-900 px-2 py-1">
-                {assetTypeLabel(asset.asset_type || "asset")}
-              </span>
-              {company && (
-                <Link
-                  href={`/companies/${company.id}`}
-                  className="inline-flex items-center gap-1 rounded border border-orange-500/30 bg-orange-500/10 px-2 py-1 text-orange-300 transition hover:text-orange-200"
-                >
-                  <Building2 className="h-3 w-3" />
-                  {company.name}
-                </Link>
-              )}
-            </div>
-
-            <h1 className="mt-4 text-4xl font-semibold tracking-tight text-white">
-              {asset.name}
-            </h1>
-
-            <p className="mt-4 max-w-4xl text-base leading-7 text-slate-300">
-              {asset.description || "No description has been added for this asset yet."}
-            </p>
-          </div>
-
-          <div className="grid gap-4 p-5 md:grid-cols-2">
+      <div className="grid gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1fr)_16rem]">
+        <div className="min-w-0 space-y-10">
+          <section>
+            <h2 className="mb-3 text-base font-semibold text-fg">Details</h2>
             {details.length === 0 ? (
-              <div className="rounded border border-dashed border-slate-800 p-6 text-sm text-slate-500 md:col-span-2">
-                No asset details yet. Add hostname, IP, URL, serial number, or location from Edit.
-              </div>
+              <p className="text-sm text-fg-3">
+                No hostname, IP address, URL, serial number or location recorded yet.
+              </p>
             ) : (
-              details.map((item) => {
-                const Icon = item.icon;
-                const isUrl = item.label === "URL" && item.value?.startsWith("http");
+              <dl className="panel divide-line overflow-hidden">
+                {details.map((item) => {
+                  const isUrl = item.label === "URL" && /^https?:\/\//i.test(item.value);
 
-                return (
-                  <div key={item.label} className="rounded border border-slate-800 bg-slate-900/35 p-4">
-                    <div className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                      <Icon className="h-4 w-4 text-orange-300" />
-                      {item.label}
+                  return (
+                    <div key={item.label} className="flex items-center gap-4 px-4 py-2.5">
+                      <dt className="w-32 shrink-0 text-sm text-fg-3">{item.label}</dt>
+                      <dd className={`min-w-0 flex-1 break-all text-[0.9375rem] ${item.mono ? "font-mono text-[0.875rem]" : ""}`}>
+                        {isUrl ? (
+                          <a href={item.value} target="_blank" rel="noreferrer" className="link">
+                            {item.value}
+                          </a>
+                        ) : (
+                          <span className="text-fg">{item.value}</span>
+                        )}
+                      </dd>
+                      <CopyButton value={item.value} label={item.label.toLowerCase()} className="-my-1 shrink-0" />
                     </div>
-                    {isUrl ? (
-                      <a
-                        href={item.value ?? ""}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="break-all text-sm font-medium text-orange-200 hover:text-orange-100"
-                      >
-                        {item.value}
-                      </a>
-                    ) : (
-                      <p className="break-all text-sm font-medium text-slate-100">
-                        {item.value}
-                      </p>
-                    )}
-                  </div>
-                );
-              })
+                  );
+                })}
+              </dl>
             )}
-          </div>
-        </section>
-
-        <aside className="space-y-4">
-          <section className="rounded border border-slate-800 bg-slate-950/80">
-            <div className="flex items-center gap-2 border-b border-slate-800 px-4 py-3">
-              <FileText className="h-4 w-4 text-orange-300" />
-              <h2 className="text-sm font-semibold text-white">Asset Details</h2>
-            </div>
-            <div className="space-y-3 p-4 text-sm">
-              <div className="flex justify-between gap-4">
-                <span className="text-slate-500">Created</span>
-                <span className="text-right text-slate-200">
-                  {formatDate(asset.created_at)}
-                </span>
-              </div>
-              <div className="flex justify-between gap-4">
-                <span className="text-slate-500">Updated</span>
-                <span className="text-right text-slate-200">
-                  {formatDate(asset.updated_at)}
-                </span>
-              </div>
-              <div className="flex justify-between gap-4">
-                <span className="text-slate-500">Company</span>
-                <span className="text-right text-slate-200">
-                  {company?.name || "Unassigned"}
-                </span>
-              </div>
-              <div className="flex justify-between gap-4">
-                <span className="inline-flex items-center gap-2 text-slate-500">
-                  <CalendarDays className="h-4 w-4" />
-                  Type
-                </span>
-                <span className="text-right text-slate-200">
-                  {assetTypeLabel(asset.asset_type || "asset")}
-                </span>
-              </div>
-            </div>
           </section>
 
-          {valueOf(metadata, "notes") && (
-            <section className="rounded border border-slate-800 bg-slate-950/80">
-              <div className="border-b border-slate-800 px-4 py-3">
-                <h2 className="text-sm font-semibold text-white">Notes</h2>
-              </div>
-              <p className="whitespace-pre-wrap p-4 text-sm leading-6 text-slate-300">
-                {valueOf(metadata, "notes")}
-              </p>
+          {notes && (
+            <section>
+              <h2 className="mb-3 text-base font-semibold text-fg">Notes</h2>
+              <p className="whitespace-pre-wrap text-[0.9375rem] leading-relaxed text-fg-2">{notes}</p>
             </section>
           )}
 
-          <section className="rounded border border-slate-800 bg-slate-950/80">
-            <div className="flex items-center gap-2 border-b border-slate-800 px-4 py-3">
-              <Paperclip className="h-4 w-4 text-orange-300" />
-              <h2 className="text-sm font-semibold text-white">
-                Files ({attachments.length})
-              </h2>
-            </div>
-            <div className="p-4">
-              <AttachmentManager
-                attachments={attachments}
-                assetId={asset.id}
-                canManage={canEdit(profile.role)}
-              />
-            </div>
+          <section id="files">
+            <h2 className="mb-3 flex items-baseline gap-2 text-base font-semibold text-fg">
+              Files
+              {attachments.length > 0 && <span className="text-sm font-normal text-fg-3">{attachments.length}</span>}
+            </h2>
+            <AttachmentManager attachments={attachments} assetId={asset.id} canManage={editor} />
           </section>
+        </div>
+
+        <aside className="min-w-0">
+          <DetailList
+            items={[
+              { label: "Type", value: typeLabel },
+              {
+                label: "Client",
+                value: company ? (
+                  <Link href={`/companies/${company.id}`} className="link">{company.name}</Link>
+                ) : (
+                  "None"
+                ),
+              },
+              { label: "Created", value: formatDate(asset.created_at) },
+              { label: "Updated", value: formatDate(asset.updated_at) },
+            ]}
+          />
         </aside>
       </div>
     </div>

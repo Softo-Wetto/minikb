@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { CheckCircle2, Settings2 } from "lucide-react";
+import { CheckCircle2 } from "lucide-react";
 import {
   createRecord,
   getCurrentAuth,
@@ -73,86 +73,81 @@ export default function AdminSettingsForm({ settings, folders }: Props) {
   }
 
   return (
-    <section className="surface-panel overflow-hidden rounded-2xl">
-      <div className="border-b border-slate-800 bg-slate-900/35 px-5 py-5">
-        <p className="text-xs font-semibold uppercase tracking-wide text-orange-300">
-          System Settings
-        </p>
-        <h2 className="mt-2 text-2xl font-semibold tracking-tight text-white">
-          Workspace Defaults
-        </h2>
-        <p className="mt-2 text-sm text-slate-400">
-          Set sensible defaults for new KB articles and publishing rules.
-        </p>
-      </div>
+    <div className="max-w-3xl">
+      <p className="mb-4 text-sm text-fg-2">Defaults for new articles. Changes save straight away.</p>
 
-      {message && (
-        <div className="flex items-center gap-2 border-b border-slate-800 bg-slate-900/50 px-5 py-3 text-sm text-slate-300">
-          <CheckCircle2 className="h-4 w-4 text-emerald-300" />
-          {message}
-        </div>
-      )}
+      <div className="panel divide-line overflow-hidden">
+        {items.map((setting) => {
+          const id = `setting-${setting.key}`;
+          const saving = savingKey === setting.key;
 
-      <div className="grid gap-4 p-4 lg:grid-cols-2">
-        {items.map((setting) => (
-          <div
-            key={setting.key}
-            className="rounded border border-slate-800 bg-slate-950/70 p-4"
-          >
-            <div className="flex items-start gap-3">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-900 text-orange-300 ring-1 ring-slate-800">
-                <Settings2 className="h-4 w-4" />
-              </span>
-              <div className="min-w-0 flex-1">
-                <h3 className="text-sm font-semibold text-white">{setting.label}</h3>
-                <p className="mt-1 text-xs leading-5 text-slate-500">{setting.description}</p>
+          return (
+            <div
+              key={setting.key}
+              className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-8"
+            >
+              <div className="min-w-0">
+                <label htmlFor={id} className="text-[0.9375rem] font-medium text-fg">
+                  {setting.label}
+                </label>
+                <p className="mt-0.5 text-[13px] leading-relaxed text-fg-3">{setting.description}</p>
+              </div>
 
-                <div className="mt-3">
-                  {setting.kind === "boolean" ? (
-                    <select
-                      value={booleanValue(setting.value, true) ? "true" : "false"}
-                      disabled={savingKey === setting.key}
-                      onChange={(event) =>
-                        saveSetting(setting, event.target.value === "true")
-                      }
-                      className="h-10 w-full rounded-xl border border-slate-800 bg-slate-900/70 px-3 text-sm text-white outline-none transition focus:border-orange-500/70 disabled:opacity-50"
-                    >
-                      <option value="true">Enabled</option>
-                      <option value="false">Disabled</option>
-                    </select>
-                  ) : setting.kind === "folder" ? (
-                    <select
-                      value={stringValue(setting.value, "General")}
-                      disabled={savingKey === setting.key}
-                      onChange={(event) => saveSetting(setting, event.target.value)}
-                      className="h-10 w-full rounded-xl border border-slate-800 bg-slate-900/70 px-3 text-sm text-white outline-none transition focus:border-orange-500/70 disabled:opacity-50"
-                    >
-                      {Array.from(new Set(["General", ...folders])).map((folder) => (
-                        <option key={folder} value={folder}>
-                          {folder}
-                        </option>
-                      ))}
-                    </select>
-                  ) : (
-                    <select
-                      value={stringValue(setting.value)}
-                      disabled={savingKey === setting.key}
-                      onChange={(event) => saveSetting(setting, event.target.value)}
-                      className="h-10 w-full rounded-xl border border-slate-800 bg-slate-900/70 px-3 text-sm text-white outline-none transition focus:border-orange-500/70 disabled:opacity-50"
-                    >
-                      {setting.options?.map((option) => (
-                        <option key={option.value} value={option.value}>
-                          {option.label}
-                        </option>
-                      ))}
-                    </select>
-                  )}
-                </div>
+              <div className="flex shrink-0 items-center gap-2 sm:w-56">
+                {setting.kind === "boolean" ? (
+                  <select
+                    id={id}
+                    value={booleanValue(setting.value, true) ? "true" : "false"}
+                    disabled={saving}
+                    onChange={(event) => saveSetting(setting, event.target.value === "true")}
+                    className="field field-sm"
+                  >
+                    <option value="true">On</option>
+                    <option value="false">Off</option>
+                  </select>
+                ) : setting.kind === "folder" ? (
+                  <select
+                    id={id}
+                    value={stringValue(setting.value, "General")}
+                    disabled={saving}
+                    onChange={(event) => saveSetting(setting, event.target.value)}
+                    className="field field-sm"
+                  >
+                    {Array.from(new Set(["General", ...folders])).map((folder) => (
+                      <option key={folder} value={folder}>
+                        {folder}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <select
+                    id={id}
+                    value={stringValue(setting.value)}
+                    disabled={saving}
+                    onChange={(event) => saveSetting(setting, event.target.value)}
+                    className="field field-sm"
+                  >
+                    {setting.options?.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                )}
               </div>
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
-    </section>
+
+      <p role="status" className="mt-3 flex min-h-5 items-center gap-2 text-[13px] text-fg-2">
+        {message && (
+          <>
+            <CheckCircle2 className="h-4 w-4 text-emerald-300" />
+            {message}
+          </>
+        )}
+      </p>
+    </div>
   );
 }

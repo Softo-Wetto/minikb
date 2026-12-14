@@ -2,300 +2,262 @@
 
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
 import {
   BookOpenText,
   Building2,
-  ChevronLeft,
   FilePlus2,
-  Library,
+  FolderTree,
+  LayoutDashboard,
+  LayoutTemplate,
   Plus,
+  Search,
   Server,
+  ShieldCheck,
+  Star,
 } from "lucide-react";
 import CompanyAvatar from "@/components/company-avatar";
+import MiniKbLogo from "@/components/minikb-logo";
+import NewMenu from "@/components/new-menu";
+import UserMenu from "@/components/user-menu";
+import type { ClientContext } from "@/hooks/use-client-context";
 import {
   companyWorkspaceHref,
   normalizeClientView,
-  parseWorkspaceRecordRoute,
   type ClientView,
-  type WorkspaceRecordRoute,
 } from "@/lib/client-workspace";
 import { getCompanyWebsiteHostname } from "@/lib/company-branding";
-import { getClientRecords } from "@/lib/pocketbase/client";
-import { cn } from "@/lib/utils";
-import type { RawPocketBaseRecord } from "@/types/database";
+import type { ShellProfile } from "@/components/app-shell";
 
-type CompanySummary = RawPocketBaseRecord & {
-  name: string;
-  website?: string | null;
-};
+const LIBRARY_PATHS = ["/articles/favorites", "/articles/folders", "/articles/templates"];
 
-type ClientCounts = {
-  articles: number;
-  assets: number;
-};
-
-const emptyCounts: ClientCounts = { articles: 0, assets: 0 };
-
-function escapedRecordFilter(field: string, value: string) {
-  return `${field} = "${value.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
+function isWithin(pathname: string, href: string) {
+  return pathname === href || pathname.startsWith(`${href}/`);
 }
 
-export default function AppSidebar({ role }: { role: string }) {
+export default function AppSidebar({
+  profile,
+  context,
+  onOpenSearch,
+}: {
+  profile: ShellProfile | null;
+  context: ClientContext;
+  onOpenSearch: () => void;
+}) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const role = profile?.role ?? "viewer";
   const canEdit = role === "admin" || role === "editor";
-  const [resolvedClient, setResolvedClient] = useState<{
-    record: WorkspaceRecordRoute;
-    companyId: string | null;
-  } | null>(null);
-  const [loadedWorkspace, setLoadedWorkspace] = useState<{
-    clientId: string;
-    company: CompanySummary | null;
-    counts: ClientCounts;
-  } | null>(null);
+  const { clientId, company, counts } = context;
+  const inLibrary = LIBRARY_PATHS.some((path) => isWithin(pathname, path));
 
-  const routeContext = useMemo(() => parseWorkspaceRecordRoute(pathname), [pathname]);
-  const routeCompanyId = routeContext?.collection === "companies"
-    ? routeContext.id
-    : pathname === "/articles/new" || pathname === "/assets/new"
-      ? searchParams.get("companyId")
-      : null;
-  const resolvedClientId = routeContext && resolvedClient &&
-    resolvedClient.record.collection === routeContext.collection &&
-    resolvedClient.record.id === routeContext.id
-      ? resolvedClient.companyId
-      : null;
-  const clientId = routeCompanyId || resolvedClientId;
-  const company = loadedWorkspace?.clientId === clientId ? loadedWorkspace.company : null;
-  const counts = loadedWorkspace?.clientId === clientId ? loadedWorkspace.counts : emptyCounts;
+  const mainNav = [
+    { href: "/", label: "Dashboard", icon: LayoutDashboard, active: pathname === "/" },
+    {
+      href: "/articles",
+      label: "Articles",
+      icon: BookOpenText,
+      active: !clientId && !inLibrary && isWithin(pathname, "/articles"),
+    },
+    {
+      href: "/companies",
+      label: "Clients",
+      icon: Building2,
+      active: !clientId && isWithin(pathname, "/companies"),
+    },
+    {
+      href: "/assets",
+      label: "Assets",
+      icon: Server,
+      active: !clientId && isWithin(pathname, "/assets"),
+    },
+  ];
 
-  useEffect(() => {
-    let cancelled = false;
+  const libraryNav = [
+    { href: "/articles/favorites", label: "Favorites", icon: Star },
+    { href: "/articles/folders", label: "Folders", icon: FolderTree },
+    { href: "/articles/templates", label: "Templates", icon: LayoutTemplate },
+  ];
 
-    async function resolveClientId() {
-      if (routeCompanyId || !routeContext) {
-        setResolvedClient(null);
-        return;
-      }
+  return (
+    <div className="flex h-full flex-col">
+      <div className="flex h-14 shrink-0 items-center justify-between gap-2 px-4">
+        <Link href="/" className="rounded-md" aria-label="MiniKB dashboard">
+          <MiniKbLogo />
+        </Link>
+        {canEdit && <NewMenu variant="icon" />}
+      </div>
 
-      try {
-        const params = new URLSearchParams({
-          page: "1",
-          perPage: "1",
-          fields: "id,company_id",
-          filter: escapedRecordFilter("id", routeContext.id),
-        });
-        const response = await getClientRecords<
-          RawPocketBaseRecord & { company_id?: string | null }
-        >(routeContext.collection, params);
+      <div className="px-3 pb-2">
+        <button
+          type="button"
+          onClick={onOpenSearch}
+          className="flex h-9 w-full items-center gap-2.5 rounded-lg border border-line bg-field px-2.5 text-left text-sm text-fg-3 transition-colors hover:border-line-2 hover:text-fg-2"
+        >
+          <Search className="h-4 w-4 shrink-0" />
+          <span className="flex-1">Search</span>
+          <kbd className="kbd">Ctrl K</kbd>
+        </button>
+      </div>
 
-        if (!cancelled) setResolvedClient({ record: routeContext, companyId: response.items[0]?.company_id || null });
-      } catch {
-        if (!cancelled) setResolvedClient({ record: routeContext, companyId: null });
-      }
-    }
+      <nav aria-label="Main" className="min-h-0 flex-1 space-y-6 overflow-y-auto px-3 pb-4 pt-2">
+        <div className="space-y-0.5">
+          {mainNav.map((item) => {
+            const Icon = item.icon;
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                aria-current={item.active ? "page" : undefined}
+                className="nav-item"
+              >
+                <Icon />
+                {item.label}
+              </Link>
+            );
+          })}
+        </div>
 
-    void resolveClientId();
+        {clientId && (
+          <ClientSection
+            clientId={clientId}
+            companyName={company?.name}
+            website={company?.website}
+            counts={counts}
+            canEdit={canEdit}
+            pathname={pathname}
+            view={normalizeClientView(searchParams.get("view"))}
+          />
+        )}
 
-    return () => {
-      cancelled = true;
-    };
-  }, [routeContext, routeCompanyId]);
+        <div>
+          <p className="nav-heading">Library</p>
+          <div className="space-y-0.5">
+            {libraryNav.map((item) => {
+              const Icon = item.icon;
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  aria-current={isWithin(pathname, item.href) ? "page" : undefined}
+                  className="nav-item"
+                >
+                  <Icon />
+                  {item.label}
+                </Link>
+              );
+            })}
+          </div>
+        </div>
 
-  useEffect(() => {
-    let cancelled = false;
+        {role === "admin" && (
+          <div>
+            <p className="nav-heading">Workspace</p>
+            <Link
+              href="/admin"
+              aria-current={isWithin(pathname, "/admin") ? "page" : undefined}
+              className="nav-item"
+            >
+              <ShieldCheck />
+              Admin
+            </Link>
+          </div>
+        )}
+      </nav>
 
-    async function loadClientWorkspace() {
-      if (!clientId) {
-        setLoadedWorkspace(null);
-        return;
-      }
+      <div className="shrink-0 border-t border-line p-3">
+        <UserMenu profile={profile} />
+      </div>
+    </div>
+  );
+}
 
-      const companyFilter = escapedRecordFilter("id", clientId);
-      const linkedFilter = escapedRecordFilter("company_id", clientId);
-      const [companyResult, articleResult, assetResult] = await Promise.allSettled([
-        getClientRecords<CompanySummary>(
-          "companies",
-          new URLSearchParams({
-            page: "1",
-            perPage: "1",
-            fields: "id,name,website",
-            filter: companyFilter,
-          }),
-        ),
-        getClientRecords<RawPocketBaseRecord>(
-          "articles",
-          new URLSearchParams({
-            page: "1",
-            perPage: "1",
-            fields: "id",
-            filter: linkedFilter,
-          }),
-        ),
-        getClientRecords<RawPocketBaseRecord>(
-          "assets",
-          new URLSearchParams({
-            page: "1",
-            perPage: "1",
-            fields: "id",
-            filter: linkedFilter,
-          }),
-        ),
-      ]);
-
-      if (cancelled) return;
-
-      setLoadedWorkspace({
-        clientId,
-        company: companyResult.status === "fulfilled" ? companyResult.value.items[0] ?? null : null,
-        counts: {
-          articles: articleResult.status === "fulfilled" ? articleResult.value.totalItems : 0,
-          assets: assetResult.status === "fulfilled" ? assetResult.value.totalItems : 0,
-        },
-      });
-    }
-
-    void loadClientWorkspace();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [clientId]);
-
-  if (!clientId) return null;
-
+function ClientSection({
+  clientId,
+  companyName,
+  website,
+  counts,
+  canEdit,
+  pathname,
+  view,
+}: {
+  clientId: string;
+  companyName?: string;
+  website?: string | null;
+  counts: ClientContext["counts"];
+  canEdit: boolean;
+  pathname: string;
+  view: ClientView;
+}) {
   const companyPath = companyWorkspaceHref(clientId, "overview");
-  const activeClientSection: ClientView = pathname.startsWith("/articles/")
+  const activeSection: ClientView | null = pathname.startsWith("/articles/")
     ? "articles"
     : pathname.startsWith("/assets/")
       ? "assets"
-      : normalizeClientView(searchParams.get("view"));
+      : pathname.startsWith("/companies/")
+        ? view
+        : null;
   const clientItems = [
     {
       label: "Overview",
       icon: Building2,
       section: "overview" as const,
-      count: counts.articles + counts.assets,
+      count: counts ? counts.articles + counts.assets : null,
     },
-    {
-      label: "Articles",
-      icon: BookOpenText,
-      section: "articles" as const,
-      count: counts.articles,
-    },
-    {
-      label: "Assets",
-      icon: Server,
-      section: "assets" as const,
-      count: counts.assets,
-    },
+    { label: "Articles", icon: BookOpenText, section: "articles" as const, count: counts?.articles ?? null },
+    { label: "Assets", icon: Server, section: "assets" as const, count: counts?.assets ?? null },
   ];
-  const hostname = getCompanyWebsiteHostname(company?.website);
-
+  const hostname = getCompanyWebsiteHostname(website);
 
   return (
-    <aside className="minikb-client-sidebar hidden w-[18.5rem] shrink-0 border-r border-slate-800/80 bg-slate-950/76 backdrop-blur-xl xl:block">
-      <div className="sticky top-16 space-y-3 p-4">
-        <div className="flex items-center gap-2 px-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-500">
-          <Library className="h-3.5 w-3.5" />
-          Client Workspace
+    <div>
+      <p className="nav-heading">Client</p>
+      <div className="mb-1.5 flex items-center gap-2.5 px-2.5 py-1.5">
+        <CompanyAvatar name={companyName || "Client"} website={website} size="xs" />
+        <div className="min-w-0">
+          <p className="truncate text-sm font-medium text-fg">{companyName || "Loading client…"}</p>
+          {hostname && <p className="truncate text-[0.8125rem] text-fg-3">{hostname}</p>}
         </div>
-
-        <section className="surface-panel overflow-hidden rounded-lg">
-          <div className="flex items-start gap-3 border-b border-slate-800 p-3.5">
-            <CompanyAvatar
-              name={company?.name || "Client"}
-              website={company?.website}
-              size="md"
-            />
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-semibold text-white">
-                {company?.name || "Client"}
-              </p>
-              <p className="mt-1 truncate text-xs text-slate-400">
-                {hostname || "No website recorded"}
-              </p>
-            </div>
-          </div>
-          <Link
-            href="/companies"
-            className="group kb-interactive-row kb-interactive-row-client flex h-9 items-center gap-2 border border-transparent px-3.5 text-xs font-semibold text-slate-400"
-          >
-            <ChevronLeft className="h-3.5 w-3.5 transition group-hover:-translate-x-0.5" />
-            All companies
-          </Link>
-        </section>
-
-        <nav className="surface-panel space-y-1 rounded-lg p-2">
-          {clientItems.map((item) => {
-            const Icon = item.icon;
-            const active = item.section === activeClientSection;
-            const href = companyWorkspaceHref(clientId, item.section);
-            const stayingOnCompanyPage = pathname === companyPath;
-
-            return (
-              <Link
-                key={item.section}
-                href={href}
-                scroll={!stayingOnCompanyPage}
-                className={cn(
-                  "group kb-interactive-row kb-interactive-row-client relative flex min-h-10 w-full cursor-pointer items-center gap-3 rounded-md px-3 py-2.5 text-left text-sm",
-                  active
-                    ? "bg-sky-400/12 text-sky-100 ring-1 ring-inset ring-sky-400/25"
-                    : "text-slate-400 hover:bg-slate-900/85 hover:text-white",
-                )}
-              >
-                {active && (
-                  <span className="absolute inset-y-2 left-0 w-0.5 rounded-full bg-sky-300" />
-                )}
-                <Icon
-                  className={cn(
-                    "h-4 w-4",
-                    active
-                      ? "text-sky-200"
-                      : "text-slate-500 group-hover:text-slate-300",
-                  )}
-                />
-                <span className="font-medium">{item.label}</span>
-                <span className="ml-auto rounded-md border border-slate-800 bg-slate-950/65 px-1.5 py-0.5 text-[11px] font-semibold text-slate-500">
-                  {item.count}
-                </span>
-              </Link>
-            );
-          })}
-        </nav>
-
-        {canEdit && (
-          <div className="grid grid-cols-2 gap-2">
-            <Link
-              href={`/articles/new?companyId=${encodeURIComponent(clientId)}`}
-              className="kb-interactive-control kb-interactive-control-client inline-flex h-9 items-center justify-center gap-2 rounded-md border border-slate-700 bg-slate-900 px-2 text-xs font-semibold text-slate-200"
-            >
-              <FilePlus2 className="h-3.5 w-3.5" />
-              Article
-            </Link>
-            <Link
-              href={`/assets/new?companyId=${encodeURIComponent(clientId)}`}
-              className="kb-interactive-control kb-interactive-control-client inline-flex h-9 items-center justify-center gap-2 rounded-md border border-slate-700 bg-slate-900 px-2 text-xs font-semibold text-slate-200"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              Asset
-            </Link>
-          </div>
-        )}
-
-        <section className="surface-card grid grid-cols-2 gap-px overflow-hidden rounded-lg bg-slate-800">
-          <div className="bg-slate-950/85 p-3">
-            <p className="text-[11px] uppercase text-slate-500">Articles</p>
-            <p className="mt-1 text-xl font-semibold text-white">{counts.articles}</p>
-          </div>
-          <div className="bg-slate-950/85 p-3">
-            <p className="text-[11px] uppercase text-slate-500">Assets</p>
-            <p className="mt-1 text-xl font-semibold text-white">{counts.assets}</p>
-          </div>
-        </section>
       </div>
-    </aside>
+      <div className="space-y-0.5">
+        {clientItems.map((item) => {
+          const Icon = item.icon;
+          const active = item.section === activeSection;
+          const href = companyWorkspaceHref(clientId, item.section);
+          const stayingOnCompanyPage = pathname === companyPath;
+
+          return (
+            <Link
+              key={item.section}
+              href={href}
+              scroll={!stayingOnCompanyPage}
+              aria-current={active ? "page" : undefined}
+              className="nav-item nav-item-client"
+            >
+              <Icon />
+              {item.label}
+              {item.count !== null && <span className="nav-count">{item.count}</span>}
+            </Link>
+          );
+        })}
+      </div>
+      {canEdit && (
+        <div className="mt-2 flex gap-1.5 px-1">
+          <Link
+            href={`/articles/new?companyId=${encodeURIComponent(clientId)}`}
+            className="btn btn-ghost btn-sm flex-1 border border-line"
+          >
+            <FilePlus2 />
+            Article
+          </Link>
+          <Link
+            href={`/assets/new?companyId=${encodeURIComponent(clientId)}`}
+            className="btn btn-ghost btn-sm flex-1 border border-line"
+          >
+            <Plus />
+            Asset
+          </Link>
+        </div>
+      )}
+    </div>
   );
 }

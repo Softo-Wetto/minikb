@@ -2,24 +2,15 @@
 
 import Link from "next/link";
 import { useSyncExternalStore } from "react";
-import { History } from "lucide-react";
+import { SectionHeading } from "@/components/ui";
 import type { RecentArticle } from "@/lib/recent-articles";
 import {
   readRecentArticles,
   subscribeToRecentArticles,
 } from "@/lib/recent-articles";
+import { formatRelativeDate } from "@/lib/utils";
 
 const emptyRecentArticles: RecentArticle[] = [];
-
-function formatDate(value: string) {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "Recently";
-
-  return date.toLocaleDateString("en-AU", {
-    day: "2-digit",
-    month: "short",
-  });
-}
 
 export default function RecentViews() {
   const items = useSyncExternalStore(
@@ -29,35 +20,26 @@ export default function RecentViews() {
   );
 
   return (
-    <section className="surface-card rounded-2xl">
-      <div className="flex items-center justify-between border-b border-slate-800 px-4 py-3">
-        <div>
-          <h2 className="text-sm font-semibold text-white">Recently Viewed</h2>
-          <p className="mt-1 text-xs text-slate-500">Stored locally in this browser.</p>
-        </div>
-        <History className="h-4 w-4 text-orange-300" />
-      </div>
+    <section>
+      <SectionHeading title="Recently viewed" />
 
-      <div className="space-y-1.5 p-3">
-        {items.length === 0 && (
-          <p className="rounded-xl border border-dashed border-slate-800 px-4 py-6 text-center text-sm text-slate-500">
-            Open an article to build your history.
-          </p>
-        )}
-
-        {items.map((item) => (
-          <Link
-            key={item.id}
-            href={`/articles/${item.id}`}
-            className="group kb-interactive-row flex items-center justify-between gap-3 rounded-xl border border-transparent px-3 py-2 text-sm text-slate-300"
-          >
-            <span className="truncate">{item.title}</span>
-            <span className="shrink-0 text-xs text-slate-600 transition group-hover:text-slate-500">
-              {formatDate(item.viewedAt)}
-            </span>
-          </Link>
-        ))}
-      </div>
+      {items.length === 0 ? (
+        <p className="px-1 text-sm text-fg-3">Articles you open will show up here.</p>
+      ) : (
+        <ul className="-mx-2 space-y-0.5">
+          {items.slice(0, 6).map((item) => (
+            <li key={item.id}>
+              <Link
+                href={`/articles/${item.id}`}
+                className="flex items-center gap-3 rounded-lg px-2 py-2 text-[0.9375rem] text-fg-2 transition-colors hover:bg-surface-2 hover:text-fg"
+              >
+                <span className="min-w-0 flex-1 truncate">{item.title}</span>
+                <span className="shrink-0 text-[0.8125rem] text-fg-3">{formatRelativeDate(item.viewedAt)}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
     </section>
   );
 }

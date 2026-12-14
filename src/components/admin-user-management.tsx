@@ -1,7 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { CheckCircle2, Search, Shield, UserCircle2, UserPlus } from "lucide-react";
+import { CheckCircle2, Search, UserPlus } from "lucide-react";
+import Modal from "@/components/modal";
 import { createRecord, getCurrentAuth, updateRecord } from "@/lib/pocketbase/client";
 import type { AppRole, RawPocketBaseRecord, UserProfile } from "@/types/database";
 
@@ -9,11 +10,11 @@ type AdminUser = Pick<UserProfile, "id" | "username" | "full_name" | "email" | "
 
 const roleOptions: AppRole[] = ["admin", "editor", "viewer"];
 
-function roleBadgeClass(role: AppRole) {
-  if (role === "admin") return "border-orange-500/30 bg-orange-500/10 text-orange-300";
-  if (role === "editor") return "border-sky-500/30 bg-sky-500/10 text-sky-300";
-  return "border-slate-700 bg-slate-900 text-slate-300";
-}
+const roleLabels: Record<AppRole, string> = {
+  admin: "Admin",
+  editor: "Editor",
+  viewer: "Viewer",
+};
 
 function formatDate(value?: string | null) {
   if (!value) return "Unknown";
@@ -34,6 +35,8 @@ export default function AdminUserManagement({ users }: { users: AdminUser[] }) {
   const [savingUserId, setSavingUserId] = useState<string | null>(null);
   const [creatingUser, setCreatingUser] = useState(false);
   const [message, setMessage] = useState("");
+  const [adding, setAdding] = useState(false);
+  const [modalError, setModalError] = useState("");
   const [newUser, setNewUser] = useState({
     email: "",
     username: "",
@@ -77,7 +80,7 @@ export default function AdminUserManagement({ users }: { users: AdminUser[] }) {
       setItems((current) =>
         current.map((item) => (item.id === user.id ? { ...item, role } : item))
       );
-      setMessage(`Updated ${user.email || user.full_name || "user"} to ${role}.`);
+      setMessage(`${user.full_name || user.email || "User"} is now ${roleLabels[role].toLowerCase()}.`);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Unable to update user role.");
     } finally {
@@ -87,7 +90,9 @@ export default function AdminUserManagement({ users }: { users: AdminUser[] }) {
 
   async function createUser(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    event.stopPropagation();
     setMessage("");
+    setModalError("");
 
     const email = newUser.email.trim();
     const username =
@@ -98,12 +103,12 @@ export default function AdminUserManagement({ users }: { users: AdminUser[] }) {
     const password = newUser.password;
 
     if (!email || !password) {
-      setMessage("Email and password are required.");
+      setModalError("Email and password are required.");
       return;
     }
 
     if (password.length < 8) {
-      setMessage("Password must be at least 8 characters.");
+      setModalError("Password must be at least 8 characters.");
       return;
     }
 
@@ -150,189 +155,206 @@ export default function AdminUserManagement({ users }: { users: AdminUser[] }) {
         password: "",
         role: "viewer",
       });
-      setMessage(`Created ${email} as ${newUser.role}.`);
+      setMessage(`Added ${email} as ${roleLabels[newUser.role].toLowerCase()}.`);
+      setAdding(false);
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Unable to create user.");
+      setModalError(error instanceof Error ? error.message : "Unable to create user.");
     } finally {
       setCreatingUser(false);
     }
   }
 
   return (
-    <section className="surface-panel overflow-hidden rounded-2xl">
-      <div className="flex flex-col justify-between gap-4 border-b border-slate-800 bg-slate-900/35 px-5 py-5 lg:flex-row lg:items-end">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-wide text-orange-300">
-            Access Control
-          </p>
-          <h2 className="mt-2 text-2xl font-semibold tracking-tight text-white">
-            User & Role Management
-          </h2>
-          <p className="mt-2 text-sm text-slate-400">
-            Search users and adjust workspace access without leaving MiniKB.
-          </p>
-        </div>
+    <div>
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <label className="field-icon min-w-[12rem] flex-[1_1_14rem]">
+          <Search className="filter-search-icon" />
+          <input
+            type="search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Search users"
+            aria-label="Search users"
+            className="field"
+          />
+        </label>
 
-        <div className="grid gap-2 sm:grid-cols-[220px_150px]">
-          <label className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
-            <input
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Search users..."
-              className="h-10 w-full rounded-xl border border-slate-800 bg-slate-900/70 pl-9 pr-3 text-sm text-white outline-none transition placeholder:text-slate-500 focus:border-orange-500/70"
-            />
-          </label>
+        <select
+          value={roleFilter}
+          aria-label="Role"
+          onChange={(event) => setRoleFilter(event.target.value as AppRole | "all")}
+          className="field w-auto min-w-[8.5rem] flex-1 sm:flex-none"
+        >
+          <option value="all">All roles</option>
+          {roleOptions.map((role) => (
+            <option key={role} value={role}>
+              {roleLabels[role]}
+            </option>
+          ))}
+        </select>
 
-          <select
-            value={roleFilter}
-            onChange={(event) => setRoleFilter(event.target.value as AppRole | "all")}
-            className="h-10 rounded-xl border border-slate-800 bg-slate-900/70 px-3 text-sm text-white outline-none transition focus:border-orange-500/70"
-          >
-            <option value="all">All roles</option>
-            {roleOptions.map((role) => (
-              <option key={role} value={role}>
-                {role}
-              </option>
-            ))}
-          </select>
-        </div>
+        <button type="button" onClick={() => setAdding(true)} className="btn btn-primary">
+          <UserPlus />
+          Add user
+        </button>
       </div>
 
       {message && (
-        <div className="flex items-center gap-2 border-b border-slate-800 bg-slate-900/50 px-5 py-3 text-sm text-slate-300">
+        <p role="status" className="mb-4 flex items-center gap-2 text-sm text-fg-2">
           <CheckCircle2 className="h-4 w-4 text-emerald-300" />
           {message}
-        </div>
+        </p>
       )}
 
-      <form
-        onSubmit={createUser}
-        className="grid gap-3 border-b border-slate-800 bg-slate-950/45 px-5 py-4 lg:grid-cols-[minmax(0,1fr)_160px_170px_170px_130px_auto]"
-      >
-        <label className="block">
-          <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">
-            Email
-          </span>
-          <input
-            type="email"
-            value={newUser.email}
-            onChange={(event) => setNewUser((current) => ({ ...current, email: event.target.value }))}
-            placeholder="user@example.com"
-            className="h-10 w-full rounded-xl border border-slate-800 bg-slate-900/70 px-3 text-sm text-white outline-none transition placeholder:text-slate-500 focus:border-orange-500/70"
-          />
-        </label>
+      <div className="panel overflow-hidden">
+        {filteredUsers.length === 0 ? (
+          <p className="px-5 py-10 text-center text-sm text-fg-3">No users match.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th scope="col">User</th>
+                  <th scope="col" className="hidden w-36 md:table-cell">Joined</th>
+                  <th scope="col" className="w-40">Role</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredUsers.map((user) => {
+                  const name = user.full_name || user.username || user.email || "No name";
 
-        <label className="block">
-          <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">
-            Username
-          </span>
-          <input
-            value={newUser.username}
-            onChange={(event) => setNewUser((current) => ({ ...current, username: event.target.value }))}
-            placeholder="optional"
-            className="h-10 w-full rounded-xl border border-slate-800 bg-slate-900/70 px-3 text-sm text-white outline-none transition placeholder:text-slate-500 focus:border-orange-500/70"
-          />
-        </label>
-
-        <label className="block">
-          <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">
-            Full name
-          </span>
-          <input
-            value={newUser.full_name}
-            onChange={(event) => setNewUser((current) => ({ ...current, full_name: event.target.value }))}
-            placeholder="optional"
-            className="h-10 w-full rounded-xl border border-slate-800 bg-slate-900/70 px-3 text-sm text-white outline-none transition placeholder:text-slate-500 focus:border-orange-500/70"
-          />
-        </label>
-
-        <label className="block">
-          <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">
-            Password
-          </span>
-          <input
-            type="password"
-            value={newUser.password}
-            onChange={(event) => setNewUser((current) => ({ ...current, password: event.target.value }))}
-            placeholder="8+ chars"
-            className="h-10 w-full rounded-xl border border-slate-800 bg-slate-900/70 px-3 text-sm text-white outline-none transition placeholder:text-slate-500 focus:border-orange-500/70"
-          />
-        </label>
-
-        <label className="block">
-          <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">
-            Role
-          </span>
-          <select
-            value={newUser.role}
-            onChange={(event) => setNewUser((current) => ({ ...current, role: event.target.value as AppRole }))}
-            className="h-10 w-full rounded-xl border border-slate-800 bg-slate-900/70 px-3 text-sm text-white outline-none transition focus:border-orange-500/70"
-          >
-            {roleOptions.map((role) => (
-              <option key={role} value={role}>
-                {role}
-              </option>
-            ))}
-          </select>
-        </label>
-
-        <button
-          type="submit"
-          disabled={creatingUser}
-          className="inline-flex h-10 items-center justify-center gap-2 self-end rounded-xl bg-orange-500 px-4 text-sm font-semibold text-white transition hover:bg-orange-400 disabled:opacity-50"
-        >
-          <UserPlus className="h-4 w-4" />
-          {creatingUser ? "Adding..." : "Add user"}
-        </button>
-      </form>
-
-      <div className="divide-y divide-slate-800">
-        {filteredUsers.length === 0 && (
-          <div className="px-5 py-10 text-sm text-slate-400">No users found.</div>
-        )}
-
-        {filteredUsers.map((user) => (
-          <div
-            key={user.id}
-            className="grid gap-4 px-5 py-4 lg:grid-cols-[minmax(0,1fr)_150px_180px]"
-          >
-            <div className="flex min-w-0 items-center gap-3">
-              <UserCircle2 className="h-10 w-10 shrink-0 text-slate-500" />
-              <div className="min-w-0">
-                <div className="truncate text-sm font-semibold text-white">
-                  {user.full_name || user.username || user.email || "No name"}
-                </div>
-                <div className="truncate text-xs text-slate-500">
-                  {user.email || "No email"} - Joined {formatDate(user.created_at)}
-                </div>
-              </div>
-            </div>
-
-            <div className="flex items-center">
-              <span
-                className={`inline-flex items-center gap-1 rounded border px-2 py-1 text-xs font-semibold uppercase ${roleBadgeClass(user.role)}`}
-              >
-                <Shield className="h-3 w-3" />
-                {user.role}
-              </span>
-            </div>
-
-            <select
-              value={user.role}
-              disabled={savingUserId === user.id}
-              onChange={(event) => updateRole(user, event.target.value as AppRole)}
-              className="h-10 rounded-xl border border-slate-800 bg-slate-900/70 px-3 text-sm text-white outline-none transition focus:border-orange-500/70 disabled:opacity-50"
-            >
-              {roleOptions.map((role) => (
-                <option key={role} value={role}>
-                  {savingUserId === user.id && role === user.role ? "Saving..." : role}
-                </option>
-              ))}
-            </select>
+                  return (
+                    <tr key={user.id}>
+                      <td className="max-w-0 w-full">
+                        <div className="flex min-w-0 items-center gap-3">
+                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-surface-3 text-sm font-medium text-fg-2">
+                            {name.slice(0, 1).toUpperCase()}
+                          </span>
+                          <div className="min-w-0">
+                            <p className="truncate font-medium text-fg">{name}</p>
+                            {user.email && name !== user.email && (
+                              <p className="truncate text-sm text-fg-3">{user.email}</p>
+                            )}
+                          </div>
+                        </div>
+                      </td>
+                      <td className="hidden whitespace-nowrap text-sm text-fg-3 md:table-cell">
+                        {formatDate(user.created_at)}
+                      </td>
+                      <td>
+                        <select
+                          value={user.role}
+                          aria-label={`Role for ${name}`}
+                          disabled={savingUserId === user.id}
+                          onChange={(event) => updateRole(user, event.target.value as AppRole)}
+                          className="field field-sm w-32"
+                        >
+                          {roleOptions.map((role) => (
+                            <option key={role} value={role}>
+                              {roleLabels[role]}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
-        ))}
+        )}
       </div>
-    </section>
+
+      <Modal
+        open={adding}
+        onClose={() => setAdding(false)}
+        as="form"
+        onSubmit={createUser}
+        size="sm"
+        title="Add user"
+        description="They can sign in straight away with this email and password."
+        footer={
+          <>
+            <button type="button" onClick={() => setAdding(false)} className="btn btn-ghost">
+              Cancel
+            </button>
+            <button type="submit" disabled={creatingUser} className="btn btn-primary">
+              {creatingUser ? "Adding…" : "Add user"}
+            </button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <div>
+            <label className="label" htmlFor="new-user-email">Email</label>
+            <input
+              id="new-user-email"
+              type="email"
+              required
+              autoFocus
+              value={newUser.email}
+              onChange={(event) => setNewUser((current) => ({ ...current, email: event.target.value }))}
+              placeholder="name@example.com"
+              className="field"
+            />
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label className="label" htmlFor="new-user-name">Full name</label>
+              <input
+                id="new-user-name"
+                value={newUser.full_name}
+                onChange={(event) => setNewUser((current) => ({ ...current, full_name: event.target.value }))}
+                className="field"
+              />
+            </div>
+            <div>
+              <label className="label" htmlFor="new-user-username">Username</label>
+              <input
+                id="new-user-username"
+                value={newUser.username}
+                onChange={(event) => setNewUser((current) => ({ ...current, username: event.target.value }))}
+                placeholder="From email if blank"
+                className="field"
+              />
+            </div>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label className="label" htmlFor="new-user-password">Password</label>
+              <input
+                id="new-user-password"
+                type="password"
+                required
+                minLength={8}
+                autoComplete="new-password"
+                value={newUser.password}
+                onChange={(event) => setNewUser((current) => ({ ...current, password: event.target.value }))}
+                className="field"
+              />
+              <p className="hint">At least 8 characters.</p>
+            </div>
+            <div>
+              <label className="label" htmlFor="new-user-role">Role</label>
+              <select
+                id="new-user-role"
+                value={newUser.role}
+                onChange={(event) => setNewUser((current) => ({ ...current, role: event.target.value as AppRole }))}
+                className="field"
+              >
+                {roleOptions.map((role) => (
+                  <option key={role} value={role}>
+                    {roleLabels[role]}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+          {modalError && (
+            <p role="alert" className="text-sm text-red-300">{modalError}</p>
+          )}
+        </div>
+      </Modal>
+    </div>
   );
 }

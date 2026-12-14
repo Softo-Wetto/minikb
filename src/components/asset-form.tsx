@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { HardDrive, Save } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import {
   createRecord,
   getCurrentAuth,
@@ -23,8 +23,8 @@ const assetTypes: Array<{ value: AssetType; label: string }> = [
   { value: "domain", label: "Domain" },
   { value: "server", label: "Server" },
   { value: "firewall", label: "Firewall" },
-  { value: "m365_tenant", label: "Microsoft 365 Tenant" },
-  { value: "wifi", label: "WiFi" },
+  { value: "m365_tenant", label: "Microsoft 365 tenant" },
+  { value: "wifi", label: "Wi-Fi" },
   { value: "printer", label: "Printer" },
   { value: "workstation", label: "Workstation" },
   { value: "other", label: "Other" },
@@ -107,158 +107,131 @@ export default function AssetForm({
     }
   }
 
+  const cancelHref = asset ? `/assets/${asset.id}` : companyId ? `/companies/${companyId}` : "/assets";
+
   return (
-    <form onSubmit={handleSubmit} className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
-      <section className="rounded border border-slate-800 bg-slate-950/85">
-        <div className="border-b border-slate-800 px-5 py-5">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded bg-orange-500/10 text-orange-300 ring-1 ring-orange-500/20">
-              <HardDrive className="h-5 w-5" />
-            </div>
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wide text-orange-300">
-                Assets
-              </p>
-              <h1 className="mt-1 text-2xl font-semibold text-white">
-                {isEditing ? "Edit Asset" : "New Asset"}
-              </h1>
-            </div>
+    <form onSubmit={handleSubmit} className="space-y-6">
+      <section className="panel space-y-5 p-5 sm:p-6">
+        <div>
+          <label className="label" htmlFor="asset-name">Name</label>
+          <input
+            id="asset-name"
+            className="field"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            autoFocus={!isEditing}
+            placeholder="e.g. Main file server"
+            required
+          />
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <label className="label" htmlFor="asset-type">Type</label>
+            <select
+              id="asset-type"
+              className="field"
+              value={assetType}
+              onChange={(e) => setAssetType(e.target.value as AssetType)}
+            >
+              {assetTypes.map((type) => (
+                <option key={type.value} value={type.value}>
+                  {type.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="label" htmlFor="asset-client">Client</label>
+            <select
+              id="asset-client"
+              className="field"
+              value={companyId}
+              onChange={(e) => setCompanyId(e.target.value)}
+            >
+              <option value="">No client</option>
+              {companies.map((company) => (
+                <option key={company.id} value={company.id}>
+                  {company.name}
+                </option>
+              ))}
+            </select>
           </div>
         </div>
 
-        <div className="space-y-5 p-5">
-          <div>
-            <label className="mb-2 block text-sm font-medium text-slate-200">
-              Asset name
-            </label>
-            <input
-              className="h-11 w-full rounded border border-slate-800 bg-slate-900/70 px-3 text-sm text-white outline-none transition placeholder:text-slate-500 focus:border-orange-500/70"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              required
-            />
-          </div>
-
-          <div className="grid gap-4 md:grid-cols-2">
-            <div>
-              <label className="mb-2 block text-sm font-medium text-slate-200">
-                Type
-              </label>
-              <select
-                className="h-11 w-full rounded border border-slate-800 bg-slate-900/70 px-3 text-sm text-white outline-none transition focus:border-orange-500/70"
-                value={assetType}
-                onChange={(e) => setAssetType(e.target.value as AssetType)}
-              >
-                {assetTypes.map((type) => (
-                  <option key={type.value} value={type.value}>
-                    {type.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="mb-2 block text-sm font-medium text-slate-200">
-                Company
-              </label>
-              <select
-                className="h-11 w-full rounded border border-slate-800 bg-slate-900/70 px-3 text-sm text-white outline-none transition focus:border-orange-500/70"
-                value={companyId}
-                onChange={(e) => setCompanyId(e.target.value)}
-              >
-                <option value="">No company</option>
-                {companies.map((company) => (
-                  <option key={company.id} value={company.id}>
-                    {company.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          <div>
-            <label className="mb-2 block text-sm font-medium text-slate-200">
-              Description
-            </label>
-            <textarea
-              className="w-full rounded border border-slate-800 bg-slate-900/70 px-3 py-2 text-sm text-white outline-none transition focus:border-orange-500/70"
-              rows={5}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-            />
-          </div>
+        <div>
+          <label className="label" htmlFor="asset-description">Description</label>
+          <textarea
+            id="asset-description"
+            className="field"
+            rows={3}
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            placeholder="What it is and what it's for"
+          />
         </div>
       </section>
 
-      <aside className="space-y-4">
-        <section className="rounded border border-slate-800 bg-slate-950/85">
-          <div className="border-b border-slate-800 px-4 py-3">
-            <h2 className="text-sm font-semibold text-white">Lifecycle</h2>
-          </div>
-          <div className="space-y-3 p-4">
-            <button
-              type="submit"
-              disabled={saving}
-              className="inline-flex w-full items-center justify-center gap-2 rounded bg-orange-500 px-4 py-3 text-sm font-semibold text-white transition hover:bg-orange-400 disabled:opacity-50"
-            >
-              <Save className="h-4 w-4" />
-              {saving ? "Saving..." : isEditing ? "Save Changes" : "Create Asset"}
-            </button>
-            <Link
-              href={asset ? `/assets/${asset.id}` : "/assets"}
-              className="block rounded border border-slate-700 px-4 py-3 text-center text-sm font-semibold text-slate-300 transition hover:border-slate-600 hover:text-white"
-            >
-              Cancel
-            </Link>
-          </div>
-        </section>
+      <section className="panel p-5 sm:p-6">
+        <h2 className="mb-4 text-base font-semibold text-fg">Details</h2>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field id="asset-hostname" label="Hostname" value={hostname} onChange={setHostname} placeholder="fs01.local" mono />
+          <Field id="asset-ip" label="IP address" value={ipAddress} onChange={setIpAddress} placeholder="10.0.0.12" mono />
+          <Field id="asset-url" label="URL" value={primaryUrl} onChange={setPrimaryUrl} placeholder="https://" />
+          <Field id="asset-serial" label="Serial number" value={serialNumber} onChange={setSerialNumber} mono />
+          <Field id="asset-location" label="Location" value={location} onChange={setLocation} placeholder="Server room, rack 2" />
+        </div>
+        <div className="mt-4">
+          <label className="label" htmlFor="asset-notes">Notes</label>
+          <textarea
+            id="asset-notes"
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            rows={4}
+            className="field"
+          />
+        </div>
+      </section>
 
-        <section className="rounded border border-slate-800 bg-slate-950/85">
-          <div className="border-b border-slate-800 px-4 py-3">
-            <h2 className="text-sm font-semibold text-white">Useful Details</h2>
-          </div>
-          <div className="space-y-4 p-4">
-            <Field label="Hostname" value={hostname} onChange={setHostname} />
-            <Field label="IP address" value={ipAddress} onChange={setIpAddress} />
-            <Field label="URL" value={primaryUrl} onChange={setPrimaryUrl} />
-            <Field label="Serial number" value={serialNumber} onChange={setSerialNumber} />
-            <Field label="Location" value={location} onChange={setLocation} />
-            <div>
-              <label className="mb-2 block text-sm font-medium text-slate-200">
-                Notes
-              </label>
-              <textarea
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                rows={4}
-                className="w-full rounded border border-slate-800 bg-slate-900/70 px-3 py-2 text-sm text-white outline-none transition focus:border-orange-500/70"
-              />
-            </div>
-          </div>
-        </section>
-      </aside>
+      <div className="flex items-center justify-end gap-2">
+        <Link href={cancelHref} className="btn btn-ghost">
+          Cancel
+        </Link>
+        <button type="submit" disabled={saving} className="btn btn-primary">
+          {saving && <Loader2 className="h-4 w-4 animate-spin" />}
+          {saving ? "Saving…" : isEditing ? "Save changes" : "Create asset"}
+        </button>
+      </div>
     </form>
   );
 }
 
 function Field({
+  id,
   label,
   value,
   onChange,
+  placeholder,
+  mono = false,
 }: {
+  id: string;
   label: string;
   value: string;
   onChange: (value: string) => void;
+  placeholder?: string;
+  mono?: boolean;
 }) {
   return (
     <div>
-      <label className="mb-2 block text-sm font-medium text-slate-200">
-        {label}
-      </label>
+      <label className="label" htmlFor={id}>{label}</label>
       <input
+        id={id}
         value={value}
+        placeholder={placeholder}
         onChange={(e) => onChange(e.target.value)}
-        className="h-10 w-full rounded border border-slate-800 bg-slate-900/70 px-3 text-sm text-white outline-none transition placeholder:text-slate-500 focus:border-orange-500/70"
+        spellCheck={false}
+        className={mono ? "field font-mono text-[0.9375rem]" : "field"}
       />
     </div>
   );

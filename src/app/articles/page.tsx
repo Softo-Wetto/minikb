@@ -1,16 +1,19 @@
 import Link from "next/link";
-import { settleConcurrent } from "@/lib/concurrent-loaders";
-import { FilePlus2, Filter, FolderCog, RotateCcw, Search, Star } from "lucide-react";
-import KbCategoryList from "@/components/kb-category-list";
+import { FilePlus2, Search, X } from "lucide-react";
 import ArticleTable from "@/components/article-table";
-import FavoriteArticles from "@/components/favorite-articles";
+import FilterForm from "@/components/filter-form";
+import KbCategoryList from "@/components/kb-category-list";
+import { Notice, PageHeader } from "@/components/ui";
+import { settleConcurrent } from "@/lib/concurrent-loaders";
 import { getArticleFolderOptions } from "@/lib/article-folders";
+import { buildArticlesHref, parseArticleScope } from "@/lib/article-filters";
 import {
   equalsFilter,
   getRecords,
   searchFilter,
 } from "@/lib/pocketbase/server";
 import { requireUser } from "@/lib/auth";
+import { canEdit } from "@/lib/roles";
 import type { Article, Company } from "@/types/database";
 
 type SearchParams = Promise<{
@@ -30,19 +33,19 @@ export default async function ArticlesPage({
 }: {
   searchParams: SearchParams;
 }) {
-  await requireUser();
+  const profile = await requireUser();
 
+  const params = await searchParams;
   const {
     q = "",
     category = "",
     tag = "",
     visibility = "",
     status = "",
-    companyId = "",
-    scope = "all",
     sort = "updated",
     dir = "desc",
-  } = await searchParams;
+  } = params;
+  const { scope, companyId } = parseArticleScope(params.scope, params.companyId);
   const filters: string[] = [];
 
   if (q.trim()) {
@@ -50,9 +53,8 @@ export default async function ArticlesPage({
   }
 
   if (category.trim()) filters.push(equalsFilter("category", category));
-  const useSingleCompany = companyId.trim() && (scope === "single" || scope === "all");
 
-  if (useSingleCompany) {
+  if (scope === "single") {
     filters.push(equalsFilter("company_id", companyId));
   } else if (scope === "central") {
     filters.push('company_id = ""');
@@ -74,14 +76,16 @@ export default async function ArticlesPage({
   const sortDirection = dir === "asc" ? "" : "-";
 
   let articles: Article[] = [];
-  let companyRows: Pick<Company, "id" | "name">[] = [];
   let error: Error | null = null;
 
-  const [articleResult, companyResult, folderResult] = await settleConcurrent([
+  // Folder counts and the tag list come from the unfiltered set so the side
+  // navigation stays stable while filters change.
+  const [articleResult, companyResult, folderResult, allArticlesResult] = await settleConcurrent([
     () => getRecords<Article>("articles", {
       fields: "id,title,category,summary,tags,company_id,created_at,updated_at,is_pinned,is_internal,is_draft",
       sort: `${sortDirection}${sortField}`,
       filter: filters.join(" && "),
+      perPage: 500,
     }),
     () => getRecords<Company>("companies", {
       fields: "id,name",
@@ -89,6 +93,10 @@ export default async function ArticlesPage({
       perPage: 500,
     }),
     () => getArticleFolderOptions(),
+    () => getRecords<Article>("articles", {
+      fields: "id,tags",
+      perPage: 500,
+    }),
   ]);
 
   if (articleResult.status === "fulfilled") {
@@ -99,223 +107,158 @@ export default async function ArticlesPage({
     error = articleResult.reason as Error;
   }
 
-  companyRows = companyResult.status === "fulfilled"
-    ? companyResult.value.items.map((company) => ({
-        id: company.id,
-        name: company.name,
-      }))
+  const companies = companyResult.status === "fulfilled"
+    ? companyResult.value.items.map((company) => ({ id: company.id, name: company.name }))
     : [];
   const folders = folderResult.status === "fulfilled" ? folderResult.value : [];
-  const categories = folders.map((folder) => folder.name);
-  const availableTags = Array.from(new Set(articles.flatMap((article) => article.tags || []))).sort((left, right) => left.localeCompare(right));
-  const pageScopeLabel = useSingleCompany
-    ? "Single Client Knowledge Base"
-    : scope === "central"
-      ? "Central Knowledge Base"
-      : scope === "clients"
-        ? "All Client Knowledge Bases"
-        : "All Knowledge Bases";
-  const formScope = companyId && scope !== "central" && scope !== "clients" ? "single" : scope;
-  const formCompanyId = formScope === "single" ? companyId : "";
+  const allArticles = allArticlesResult.status === "fulfilled" ? allArticlesResult.value.items : articles;
+  const availableTags = Array.from(new Set(allArticles.flatMap((article) => article.tags || [])))
+    .sort((left, right) => left.localeCompare(right));
+  const currentFilters = {
+    q,
+    category,
+    tag,
+    visibility,
+    status,
+    scope: scope === "single" ? `client:${companyId}` : scope,
+    sort,
+    dir,
+  };
+  const hasFilters = Boolean(q || category || tag || visibility || status || scope !== "all");
+  const scopeValue = scope === "single" ? `client:${companyId}` : scope;
 
   return (
-    <div className="space-y-4">
-      <section className="surface-panel overflow-hidden rounded-2xl">
-        <div className="relative flex flex-col justify-between gap-4 border-b border-slate-800 bg-slate-900/35 px-5 py-5 lg:flex-row lg:items-end">
-          <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-orange-300/0 via-orange-300/40 to-sky-300/0" />
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-orange-300">
-              {pageScopeLabel}
-            </p>
-            <h1 className="mt-2 text-3xl font-semibold tracking-tight text-white">
-              Articles
-            </h1>
-            <p className="mt-2 text-sm text-slate-400">
-              Search procedures, notes, runbooks, and internal documentation.
-            </p>
-          </div>
-
-          <div className="flex flex-wrap gap-2">
-            <Link
-              href="/articles/favorites"
-              className="inline-flex h-10 items-center gap-2 rounded-2xl border border-orange-500/30 bg-orange-500/5 px-3 text-sm font-semibold text-orange-100 transition hover:border-orange-400/60 hover:bg-orange-500/10"
-            >
-              <Star className="h-4 w-4 fill-orange-300/15 text-orange-300" />
-              Favorites
+    <div className="page">
+      <PageHeader
+        title="Articles"
+        description={
+          hasFilters
+            ? `${articles.length} of ${allArticles.length} articles`
+            : `${allArticles.length} article${allArticles.length === 1 ? "" : "s"}`
+        }
+        actions={
+          canEdit(profile.role) ? (
+            <Link href="/articles/new" className="btn btn-primary">
+              <FilePlus2 />
+              New article
             </Link>
+          ) : undefined
+        }
+      />
 
-            <Link
-              href="/articles/folders"
-              className="inline-flex h-10 items-center gap-2 rounded-2xl border border-slate-700 bg-slate-900 px-3 text-sm font-semibold text-slate-100 transition hover:border-orange-500/50 hover:text-orange-200"
-            >
-              <FolderCog className="h-4 w-4" />
-              Manage Folders
-            </Link>
+      <div className="grid gap-8 lg:grid-cols-[12.5rem_minmax(0,1fr)]">
+        <KbCategoryList
+          folders={folders}
+          total={allArticles.length}
+          tags={availableTags}
+          filters={currentFilters}
+        />
 
-            <Link
-              href="/articles/new"
-              className="inline-flex h-10 items-center gap-2 rounded-2xl bg-gradient-to-r from-orange-500 to-amber-500 px-3 text-sm font-semibold text-white shadow-lg shadow-orange-950/25 transition hover:from-orange-400 hover:to-amber-400"
-            >
-              <FilePlus2 className="h-4 w-4" />
-              New Article
-            </Link>
-          </div>
-        </div>
+        <div className="min-w-0">
+          <FilterForm action="/articles" className="mb-4 flex flex-wrap items-center gap-2">
+            {category && <input type="hidden" name="category" value={category} />}
+            {tag && <input type="hidden" name="tag" value={tag} />}
+            {sort !== "updated" && <input type="hidden" name="sort" value={sort} />}
+            {dir !== "desc" && <input type="hidden" name="dir" value={dir} />}
 
-        <div className="border-b border-slate-800 p-4">
-          <form className="minikb-article-filters grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            <input type="hidden" name="sort" value={sort} />
-            <input type="hidden" name="dir" value={dir} />
-
-            <label className="relative">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
+            <label className="field-icon min-w-[14rem] flex-[1_1_16rem]">
+              <Search className="filter-search-icon" />
               <input
-                type="text"
+                type="search"
                 name="q"
                 defaultValue={q}
-                placeholder="Search articles..."
+                placeholder="Search titles, summaries and content"
                 aria-label="Search articles"
-                className="h-10 w-full rounded-xl border border-slate-800 bg-slate-900/70 pl-9 pr-3 text-sm text-white outline-none transition placeholder:text-slate-500 focus:border-orange-500/70"
+                className="field"
               />
             </label>
 
             <select
               name="scope"
-              aria-label="Knowledge base scope"
-              defaultValue={formScope}
-              className="h-10 rounded-xl border border-slate-800 bg-slate-900/70 px-3 text-sm text-white outline-none transition focus:border-orange-500/70"
+              aria-label="Knowledge base"
+              defaultValue={scopeValue}
+              className="field w-auto min-w-[10.5rem] flex-1 sm:flex-none"
             >
-              <option value="all">All KBs</option>
-              <option value="central">Central KB only</option>
-              <option value="clients">All client KBs</option>
-              <option value="single">Single client KB</option>
+              <option value="all">All knowledge bases</option>
+              <option value="central">Central only</option>
+              <option value="clients">All clients</option>
+              {companies.length > 0 && (
+                <optgroup label="Client">
+                  {companies.map((company) => (
+                    <option key={company.id} value={`client:${company.id}`}>
+                      {company.name}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
             </select>
 
             <select
-              name="companyId"
-              aria-label="Client"
-              defaultValue={formCompanyId}
-              className="h-10 rounded-xl border border-slate-800 bg-slate-900/70 px-3 text-sm text-white outline-none transition focus:border-orange-500/70"
+              name="status"
+              aria-label="Status"
+              defaultValue={status}
+              className="field w-auto min-w-[8.5rem] flex-1 sm:flex-none"
             >
-              <option value="">Select client</option>
-              {companyRows.map((company) => (
-                <option key={company.id} value={company.id}>
-                  {company.name}
-                </option>
-              ))}
-            </select>
-
-            <select
-              name="tag"
-              aria-label="Tag"
-              defaultValue={tag}
-              className="h-10 rounded-xl border border-slate-800 bg-slate-900/70 px-3 text-sm text-white outline-none transition focus:border-orange-500/70"
-            >
-              <option value="">All Tags</option>
-              {availableTags.map((item) => (
-                <option key={item} value={item}>
-                  #{item}
-                </option>
-              ))}
-            </select>
-
-            <select
-              name="category"
-              aria-label="Category"
-              defaultValue={category}
-              className="h-10 rounded-xl border border-slate-800 bg-slate-900/70 px-3 text-sm text-white outline-none transition focus:border-orange-500/70"
-            >
-              <option value="">All Categories</option>
-              {categories.map((item) => (
-                <option key={item} value={item}>
-                  {item}
-                </option>
-              ))}
+              <option value="">Any status</option>
+              <option value="published">Published</option>
+              <option value="draft">Draft</option>
             </select>
 
             <select
               name="visibility"
               aria-label="Visibility"
               defaultValue={visibility}
-              className="h-10 rounded-xl border border-slate-800 bg-slate-900/70 px-3 text-sm text-white outline-none transition focus:border-orange-500/70"
+              className="field w-auto min-w-[9rem] flex-1 sm:flex-none"
             >
-              <option value="">All Visibility</option>
+              <option value="">Any visibility</option>
               <option value="internal">Internal</option>
               <option value="public">Public</option>
             </select>
 
-            <select
-              name="status"
-              aria-label="Publication status"
-              defaultValue={status}
-              className="h-10 rounded-xl border border-slate-800 bg-slate-900/70 px-3 text-sm text-white outline-none transition focus:border-orange-500/70"
-            >
-              <option value="">All Status</option>
-              <option value="published">Published</option>
-              <option value="draft">Draft</option>
-            </select>
-
-            <div className="flex gap-2">
-            <button
-              type="submit"
-              className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-lg border border-slate-700 bg-slate-900 px-3 text-sm font-medium text-slate-100 transition hover:border-orange-500/60 hover:text-white"
-            >
-              <Filter className="h-4 w-4" />
-              Filter
-            </button>
-            {(q || category || tag || visibility || status || companyId || scope !== "all") && (
-              <Link href="/articles" title="Reset article filters" aria-label="Reset article filters" className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-slate-700 text-slate-300 transition hover:border-orange-400/60 hover:bg-orange-500/10 hover:text-orange-100">
-                <RotateCcw className="h-4 w-4" />
+            {hasFilters && (
+              <Link href={buildArticlesHref({ sort, dir })} className="btn btn-ghost">
+                <X />
+                Clear
               </Link>
             )}
+          </FilterForm>
+
+          {(category || tag) && (
+            <div className="mb-4 flex flex-wrap items-center gap-2 text-sm text-fg-2">
+              {category && (
+                <Link
+                  href={buildArticlesHref(currentFilters, { category: "" })}
+                  className="badge badge-orange hover:brightness-125"
+                  title="Remove folder filter"
+                >
+                  Folder: {category}
+                  <X />
+                </Link>
+              )}
+              {tag && (
+                <Link
+                  href={buildArticlesHref(currentFilters, { tag: "" })}
+                  className="badge badge-orange hover:brightness-125"
+                  title="Remove tag filter"
+                >
+                  #{tag}
+                  <X />
+                </Link>
+              )}
             </div>
-          </form>
-        </div>
+          )}
 
-        {error && (
-          <div className="border-b border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-200">
-            {error.message}
-          </div>
-        )}
+          {error && <Notice tone="error" className="mb-4">{error.message}</Notice>}
 
-        <div className="grid gap-4 p-4 xl:grid-cols-[360px_minmax(0,1fr)]">
-          <div className="space-y-4">
-            <FavoriteArticles />
-            <section className="rounded border border-slate-800 bg-slate-950/70">
-              <div className="flex items-center justify-between border-b border-slate-800 px-4 py-3">
-                <div>
-                  <p className="text-sm font-semibold text-white">Tag Explorer</p>
-                  <p className="mt-1 text-xs text-slate-500">Your personal map across central and client knowledge.</p>
-                </div>
-                <span className="rounded bg-slate-900 px-2 py-1 text-xs text-slate-400">{availableTags.length}</span>
-              </div>
-              <div className="flex flex-wrap gap-1.5 p-3">
-                {availableTags.length === 0 && <p className="text-sm text-slate-500">Add tags while editing an article to build your map.</p>}
-                {availableTags.map((item) => (
-                  <Link
-                    key={item}
-                    href={`/articles?tag=${encodeURIComponent(item)}`}
-                    className={`rounded-full border px-2.5 py-1 text-xs font-medium transition ${
-                      tag === item
-                        ? "border-orange-400/50 bg-orange-500/15 text-orange-100"
-                        : "border-slate-700 bg-slate-900 text-slate-300 hover:border-orange-500/40 hover:text-orange-200"
-                    }`}
-                  >
-                    #{item}
-                  </Link>
-                ))}
-              </div>
-            </section>
-            <KbCategoryList articles={articles} folderOrder={categories} />
-          </div>
           <ArticleTable
             articles={articles}
-            categories={categories}
-            companyNames={Object.fromEntries(companyRows.map((company) => [company.id, company.name]))}
-            filters={{ q, category, tag, visibility, status, companyId, scope, sort, dir }}
+            companyNames={Object.fromEntries(companies.map((company) => [company.id, company.name]))}
+            filters={currentFilters}
+            showClient={scope !== "single"}
+            hasFilters={hasFilters}
           />
         </div>
-      </section>
+      </div>
     </div>
   );
 }

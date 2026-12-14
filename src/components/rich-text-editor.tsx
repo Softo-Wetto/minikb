@@ -545,11 +545,7 @@ function ToolbarButton({
       title={title}
       aria-label={title}
       aria-pressed={active}
-      className={`inline-flex h-8 min-w-8 shrink-0 items-center justify-center rounded-md px-1.5 text-sm transition disabled:cursor-not-allowed disabled:opacity-35 ${
-        active
-          ? "bg-orange-500/20 text-orange-100 ring-1 ring-inset ring-orange-400/40"
-          : "text-zinc-300 hover:bg-zinc-800 hover:text-white"
-      }`}
+      className="kb-toolbar-button"
     >
       {children}
     </button>
@@ -584,14 +580,12 @@ function MenuItem({
       onMouseDown={(event) => event.preventDefault()}
       disabled={disabled}
       aria-pressed={active}
-      className={`flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-left transition disabled:cursor-not-allowed disabled:opacity-35 ${
-        active
-          ? "bg-orange-500/15 text-orange-100"
-          : "text-zinc-300 hover:bg-zinc-800 hover:text-white"
+      className={`flex w-full items-center justify-between gap-3 rounded-md px-2.5 py-1.5 text-left text-sm transition-colors hover:bg-surface-3 disabled:cursor-not-allowed disabled:opacity-35 ${
+        active ? "text-accent-fg" : "text-fg"
       }`}
     >
-      <span className="flex items-center gap-2 text-sm font-semibold">{children}</span>
-      {hint ? <span className="text-xs text-zinc-500">{hint}</span> : null}
+      <span className="flex items-center gap-2">{children}</span>
+      {hint ? <span className="text-[13px] text-fg-3">{hint}</span> : null}
     </button>
   );
 }
@@ -727,15 +721,12 @@ function Popover({
           focusOnOpen.current = event.detail === 0;
           setOpen((value) => !value);
         }}
-        className={`kb-toolbar-popover-trigger inline-flex h-8 shrink-0 items-center gap-1 rounded-md px-1.5 text-sm transition disabled:cursor-not-allowed disabled:opacity-35 ${
-          active || open
-            ? "bg-orange-500/20 text-orange-100 ring-1 ring-inset ring-orange-400/40"
-            : "text-zinc-300 hover:bg-zinc-800 hover:text-white"
-        } ${triggerClassName || ""}`}
+        data-active={active ? "true" : undefined}
+        className={`kb-toolbar-button ${trigger ? "" : "kb-toolbar-chevron"} ${triggerClassName || ""}`}
       >
         {trigger}
         <ChevronDown
-          className={`h-3.5 w-3.5 shrink-0 opacity-70 transition ${open ? "rotate-180" : ""}`}
+          className={`h-3.5 w-3.5 shrink-0 opacity-60 transition-transform ${open ? "rotate-180" : ""}`}
         />
       </button>
 
@@ -774,7 +765,7 @@ function Popover({
               maxWidth: "calc(100vw - 16px)",
               visibility: coords ? "visible" : "hidden",
             }}
-            className={`kb-editor-popover fixed z-[100] overflow-y-auto rounded-lg border border-zinc-700 bg-zinc-950 p-2 shadow-2xl shadow-black/60 ${panelClassName}`}
+            className={`kb-editor-popover fixed z-[100] overflow-y-auto rounded-[0.625rem] border border-line-2 bg-surface-2 p-1.5 shadow-[0_16px_40px_rgba(0,0,0,0.45)] ${panelClassName}`}
           >
             {children(() => setOpen(false))}
           </div>,
@@ -814,12 +805,12 @@ function ColorPanel({
           onClear();
           close();
         }}
-        className="mb-2 flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-xs font-semibold text-zinc-300 transition hover:bg-zinc-800 hover:text-white"
+        className="mb-1.5 flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] text-fg-2 transition-colors hover:bg-surface-3 hover:text-fg"
       >
         <CircleSlash className="h-3.5 w-3.5" />
         Clear {label.toLowerCase()}
       </button>
-      <div className="grid grid-cols-3 gap-1.5">
+      <div className="grid grid-cols-3 gap-1">
         {colors.map((color) => (
           <button
             key={color.value}
@@ -832,24 +823,24 @@ function ColorPanel({
               onSelect(color.value);
               close();
             }}
-            className={`flex items-center justify-center rounded-lg border p-2 transition hover:border-orange-300/60 hover:bg-zinc-900 ${selectedColor === color.value ? "border-orange-300 bg-orange-500/15 ring-1 ring-orange-300/50" : "border-zinc-800"}`}
+            className={`flex items-center justify-center rounded-md border p-2 transition-colors hover:bg-surface-3 ${selectedColor === color.value ? "border-accent-fg bg-surface-3" : "border-transparent"}`}
           >
             <span
-              className={`h-5 w-5 border border-zinc-600 ${swatchShape}`}
+              className={`h-5 w-5 border border-white/15 ${swatchShape}`}
               style={{ backgroundColor: color.value }}
             />
           </button>
         ))}
       </div>
       {allowCustom && (
-        <label className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-zinc-800 px-2 py-1.5 text-xs font-semibold text-zinc-300">
+        <label className="mt-1.5 flex items-center justify-between gap-2 rounded-md px-2 py-1.5 text-[13px] text-fg-2 hover:bg-surface-3">
           Custom
           <input
             type="color"
             aria-label={`Custom ${label.toLowerCase()}`}
             value={selectedColor?.match(/^#[0-9a-f]{6}$/i) ? selectedColor : "#ffffff"}
             onChange={(event) => onCustomSelect(event.target.value)}
-            className="h-6 w-10 cursor-pointer rounded border border-zinc-700 bg-transparent"
+            className="h-6 w-10 cursor-pointer rounded border border-line-2 bg-transparent"
           />
         </label>
       )}
@@ -900,13 +891,13 @@ function LinkPanel({
         }}
         placeholder="https://example.com"
         aria-label="Link URL"
-        className="w-full rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-2 text-sm text-white outline-none transition focus:border-orange-500/70"
+        className="field field-sm"
       />
       <div className="flex items-center gap-2">
         <button
           type="button"
           onClick={apply}
-          className="flex-1 rounded-lg bg-orange-500 px-3 py-2 text-xs font-semibold text-white transition hover:bg-orange-400"
+          className="btn btn-primary btn-sm flex-1"
         >
           Apply
         </button>
@@ -917,7 +908,8 @@ function LinkPanel({
               target="_blank"
               rel="noreferrer"
               title="Open link in a new tab"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-700 text-zinc-300 transition hover:text-white"
+              aria-label="Open link in a new tab"
+              className="btn btn-secondary btn-icon btn-sm"
             >
               <ExternalLink className="h-3.5 w-3.5" />
             </a>
@@ -929,7 +921,8 @@ function LinkPanel({
                 onRemove();
                 close();
               }}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-700 text-zinc-300 transition hover:border-red-500/60 hover:text-red-200"
+              aria-label="Remove link"
+              className="btn btn-secondary btn-icon btn-sm hover:text-red-300"
             >
               <Unlink className="h-3.5 w-3.5" />
             </button>
@@ -963,20 +956,20 @@ function ArticleLinkPanel({
 
   return (
     <div className="space-y-2">
-      <div className="flex items-center gap-2 rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1.5">
-        <Search className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
+      <div className="flex h-[2.125rem] items-center gap-2 rounded-lg border border-line-2 bg-field px-2.5 focus-within:border-accent-fg">
+        <Search className="h-3.5 w-3.5 shrink-0 text-fg-3" />
         <input
           ref={inputRef}
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           placeholder="Search articles"
           aria-label="Search articles"
-          className="w-full bg-transparent text-sm text-white outline-none"
+          className="w-full bg-transparent text-sm text-fg outline-none placeholder:text-fg-3"
         />
       </div>
       <div className="max-h-64 space-y-0.5 overflow-y-auto">
         {matches.length === 0 && (
-          <p className="px-2 py-3 text-xs text-zinc-500">No matching articles.</p>
+          <p className="px-2 py-3 text-[13px] text-fg-3">No matching articles.</p>
         )}
         {matches.slice(0, 60).map((article) => (
           <button
@@ -987,7 +980,7 @@ function ArticleLinkPanel({
               onSelect(article.id);
               close();
             }}
-            className="block w-full truncate rounded-lg px-2.5 py-2 text-left text-sm text-zinc-300 transition hover:bg-zinc-800 hover:text-white"
+            className="block w-full truncate rounded-md px-2.5 py-1.5 text-left text-sm text-fg transition-colors hover:bg-surface-3 focus-visible:bg-surface-3"
           >
             {article.title}
           </button>
@@ -1030,17 +1023,17 @@ function ImageUrlPanel({
         }}
         placeholder="https://example.com/diagram.png"
         aria-label="Image URL"
-        className="w-full rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-2 text-sm text-white outline-none transition focus:border-orange-500/70"
+        className="field field-sm"
       />
       <button
         type="button"
         onMouseDown={(event) => event.preventDefault()}
         onClick={insert}
-        className="w-full rounded-lg bg-orange-500 px-3 py-2 text-xs font-semibold text-white transition hover:bg-orange-400"
+        className="btn btn-primary btn-sm w-full"
       >
         Insert image
       </button>
-      <p className="px-1 text-[11px] leading-snug text-zinc-500">
+      <p className="px-1 text-[13px] leading-snug text-fg-3">
         You can also paste or drag an image straight into the document.
       </p>
     </div>
@@ -1148,7 +1141,7 @@ export default function RichTextEditor({ value, onChange, articleOptions = [] }:
     content: value || "<p></p>",
     editorProps: {
       attributes: {
-        class: "tiptap min-h-[520px] w-full outline-none px-4 py-4 text-white",
+        class: "tiptap min-h-[520px] w-full px-5 py-5 outline-none sm:px-8 sm:py-7",
       },
       handlePaste(view, event) {
         return insertImageFiles(view, Array.from(event.clipboardData?.files || []), event);
@@ -1175,7 +1168,9 @@ export default function RichTextEditor({ value, onChange, articleOptions = [] }:
 
   useEffect(() => {
     if (!editor) return;
-    const header = document.querySelector<HTMLElement>(".minikb-header");
+    // On small screens the app's top bar is sticky; the toolbar docks under it.
+    // On large screens that bar is hidden and measures 0.
+    const header = document.querySelector<HTMLElement>(".minikb-topbar");
     const measure = () => toolbarRef.current?.style.setProperty(
       "--kb-toolbar-top", `${header?.getBoundingClientRect().height ?? 0}px`,
     );
@@ -1196,8 +1191,9 @@ export default function RichTextEditor({ value, onChange, articleOptions = [] }:
 
   if (!editor) {
     return (
-      <div className="rounded border border-zinc-800 bg-black p-4 text-zinc-400">
-        Loading editor...
+      <div className="kb-rich-editor rounded-xl border border-line" role="status">
+        <div className="h-[5.25rem] rounded-t-xl border-b border-line bg-surface" />
+        <p className="min-h-[520px] px-5 py-5 text-fg-3 sm:px-8 sm:py-7">Loading editor…</p>
       </div>
     );
   }
@@ -1305,11 +1301,14 @@ export default function RichTextEditor({ value, onChange, articleOptions = [] }:
     chain.updateAttributes(kind, { listStyle: style }).run();
   }
 
+  const ActiveAlignIcon =
+    ALIGN_OPTIONS.find((option) => option.value === state.align)?.icon || ALIGN_OPTIONS[0].icon;
+
   const activeHeadingLabel =
     HEADING_OPTIONS.find((option) => option.value === state.heading)?.label || "Paragraph";
 
   return (
-    <div className="kb-rich-editor min-w-0 rounded-lg border border-zinc-800 bg-zinc-950" data-editor-focus={focusMode ? "true" : undefined}>
+    <div className="kb-rich-editor min-w-0 rounded-xl border border-line" data-editor-focus={focusMode ? "true" : undefined}>
       <input
         ref={imageInputRef}
         type="file"
@@ -1324,9 +1323,9 @@ export default function RichTextEditor({ value, onChange, articleOptions = [] }:
 
       <div
         data-editor-toolbar
-        className="kb-editor-toolbar sticky top-16 z-30 rounded-t-lg border-b border-zinc-800 bg-zinc-950 shadow-lg shadow-black/30"
+        className="kb-editor-toolbar sticky top-16 z-30 rounded-t-xl border-b border-line bg-surface"
         ref={toolbarRef}
-        style={{ top: "var(--kb-toolbar-top, 4.5rem)" }}
+        style={{ top: "var(--kb-toolbar-top, 0px)" }}
         role="toolbar"
         aria-label="Article editing tools"
         onKeyDown={(event) => {
@@ -1339,7 +1338,7 @@ export default function RichTextEditor({ value, onChange, articleOptions = [] }:
           buttons[(index + (event.key === "ArrowRight" ? 1 : -1) + buttons.length) % buttons.length]?.focus({ preventScroll: true });
         }}
       >
-        <div className="kb-toolbar-row flex flex-wrap items-center gap-1 p-1.5">
+        <div className="kb-toolbar-row flex flex-wrap items-center gap-y-1 py-1.5">
           <ToolbarGroup label="History">
             <ToolbarButton
               title="Undo (Ctrl+Z)"
@@ -1363,7 +1362,7 @@ export default function RichTextEditor({ value, onChange, articleOptions = [] }:
             <Popover
               title="Text style"
               active={state.heading !== "paragraph"}
-              triggerClassName="min-w-24 justify-between font-semibold"
+              triggerClassName="kb-toolbar-select"
               trigger={<span>{activeHeadingLabel}</span>}
             >
               {(close) => (
@@ -1574,34 +1573,34 @@ export default function RichTextEditor({ value, onChange, articleOptions = [] }:
 
           </ToolbarGroup>
           <ToolbarGroup label="Text alignment">
-
-            {ALIGN_OPTIONS.map((option) => {
-              const Icon = option.icon;
-              return (
-                <ToolbarButton
-                  key={option.value}
-                  title={option.label}
-                  active={state.align === option.value}
-                  onClick={() => safeEditor.chain().focus().setTextAlign(option.value).run()}
-                >
-                  <Icon className="h-4 w-4" />
-                </ToolbarButton>
-              );
-            })}
-
-          </ToolbarGroup>
-          <div className="ml-auto">
-            <ToolbarButton
-              title={focusMode ? "Exit focus mode" : "Focus writing"}
-              active={focusMode}
-              onClick={() => setFocusMode((current) => !current)}
+            <Popover
+              title="Text alignment"
+              active={state.align !== "left"}
+              trigger={<ActiveAlignIcon className="h-4 w-4" />}
+              panelClassName="w-44"
             >
-              {focusMode ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
-            </ToolbarButton>
-          </div>
-        </div>
-
-        <div className="kb-toolbar-row flex flex-wrap items-center gap-1 border-t border-zinc-800/70 px-1.5 py-1">
+              {(close) => (
+                <>
+                  {ALIGN_OPTIONS.map((option) => {
+                    const Icon = option.icon;
+                    return (
+                      <MenuItem
+                        key={option.value}
+                        active={state.align === option.value}
+                        onClick={() => {
+                          safeEditor.chain().focus().setTextAlign(option.value).run();
+                          close();
+                        }}
+                      >
+                        <Icon className="h-4 w-4" />
+                        {option.label}
+                      </MenuItem>
+                    );
+                  })}
+                </>
+              )}
+            </Popover>
+          </ToolbarGroup>
           <ToolbarGroup label="Links">
 
             <Popover
@@ -1731,11 +1730,20 @@ export default function RichTextEditor({ value, onChange, articleOptions = [] }:
               <ShieldAlert className="h-4 w-4" />
             </ToolbarButton>
           </ToolbarGroup>
+          <div className="ml-auto px-1.5">
+            <ToolbarButton
+              title={focusMode ? "Exit focus mode" : "Focus writing"}
+              active={focusMode}
+              onClick={() => setFocusMode((current) => !current)}
+            >
+              {focusMode ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
+            </ToolbarButton>
+          </div>
         </div>
 
         {state.inTable && (
-        <div className="kb-toolbar-row flex flex-wrap items-center gap-1 border-t border-zinc-800 px-2 py-1.5" role="group" aria-label="Table editing">
-          <span className="px-1 text-xs font-medium text-orange-200">Table</span>
+        <div className="kb-toolbar-row flex flex-wrap items-center gap-0.5 border-t border-line bg-surface-2/60 px-2 py-1.5" role="group" aria-label="Table editing">
+          <span className="mr-1 px-1.5 text-[13px] font-medium text-fg-3">Table</span>
           <ToolbarButton
             title="Add table row"
             disabled={!state.inTable}
@@ -1796,15 +1804,16 @@ export default function RichTextEditor({ value, onChange, articleOptions = [] }:
         )}
       </div>
 
-      <div className="kb-editor-document bg-zinc-950">
+      <div className="kb-editor-document">
         <EditorContent editor={safeEditor} />
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-b border-t border-zinc-800 bg-zinc-950 px-3 py-1.5 text-[11px] text-zinc-500">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-4 py-2 text-[13px] text-fg-3">
         <span>
-          {state.words} {state.words === 1 ? "word" : "words"} · {state.characters}{" "}
-          {state.characters === 1 ? "character" : "characters"}
+          {state.words} {state.words === 1 ? "word" : "words"}
+          {state.words > 0 && ` · ${Math.max(1, Math.round(state.words / 200))} min read`}
         </span>
+        <span className="hidden sm:inline">Paste or drop images straight into the page</span>
       </div>
     </div>
   );

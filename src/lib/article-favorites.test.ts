@@ -191,17 +191,19 @@ test("publishes persisted favorite changes and unsubscribes from both existing e
 });
 
 // Transpile the real TSX in memory so the Node suite needs no browser or new runner.
-function loadArticleUtilities(react: object = React) {
+function loadComponent<P>(path: string, react: object = React) {
   const require = createRequire(import.meta.url);
   const { outputText } = ts.transpileModule(
-    readFileSync(new URL("../components/article-utilities.tsx", import.meta.url), "utf8"),
+    readFileSync(new URL(`../${path}`, import.meta.url), "utf8"),
     { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } },
   );
-  const componentModule = { exports: {} as { default: React.ComponentType<{ articleId: string; title: string }> } };
+  const componentModule = { exports: {} as { default: React.ComponentType<P> } };
   runInThisContext(`(function(require, module, exports) {${outputText}\n})`)(
     (id: string) => {
       if (id === "react") return react;
+      if (id === "next/link") return { default: "a" };
       if (id === "@/lib/article-favorites") return favorites;
+      if (id.startsWith("@/components/")) return { default: () => null };
       if (id.startsWith("@/lib/")) return require(`./${id.slice("@/lib/".length)}.ts`);
       return require(id);
     },
@@ -209,6 +211,10 @@ function loadArticleUtilities(react: object = React) {
     componentModule.exports,
   );
   return componentModule.exports.default;
+}
+
+function loadArticleUtilities(react: object = React) {
+  return loadComponent<{ articleId: string; title: string }>("components/article-utilities.tsx", react);
 }
 
 test("renders the same favorite button on the server even when the browser has a saved favorite", () => {
@@ -246,16 +252,14 @@ test("collects H1 through H5 headings with usable anchors and skips empty headin
     } });
     browser.requestAnimationFrame = (callback) => { callback(0); return 1; };
     try {
-      const ArticleUtilities = loadArticleUtilities({
+      browser.cancelAnimationFrame = () => {};
+      const ArticleOutline = loadComponent<{ articleId: string }>("components/article-outline.tsx", {
         ...React,
         useEffect(effect: () => void) { effects.push(effect); },
         useState(value: unknown) { return [value, (next: unknown) => { updates.push(next); }]; },
-        useSyncExternalStore(_subscribe: unknown, _read: unknown, serverSnapshot: () => unknown) {
-          return serverSnapshot();
-        },
       });
-      (ArticleUtilities as (props: { articleId: string; title: string }) => unknown)({ articleId: "toc", title: "TOC" });
-      effects[1]();
+      (ArticleOutline as (props: { articleId: string }) => unknown)({ articleId: "toc" });
+      effects[0]();
       assert.deepEqual(updates, [[
         { id: "existing-anchor", text: "Overview", level: 1 },
         { id: "setup-1", text: "Setup", level: 2 },

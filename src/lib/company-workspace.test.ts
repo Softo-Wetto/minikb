@@ -95,10 +95,31 @@ type PendingRequest = {
   reject: (error: Error) => void;
 };
 
-// Run the real component functions with controlled hooks and pending network requests.
-const compiledComponents = new Map<string, (require: (id: string) => unknown, module: object, exports: object) => void>();
+// Run the real hook and sidebar with controlled React hooks and pending network requests.
+const compiledModules = new Map<string, (require: (id: string) => unknown, module: object, exports: object) => void>();
 
-function componentHarness(name: "app-header" | "app-sidebar") {
+function compileModule(path: string) {
+  if (!compiledModules.has(path)) {
+    const { outputText } = ts.transpileModule(
+      readFileSync(new URL(`../${path}`, import.meta.url), "utf8"),
+      { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } },
+    );
+    compiledModules.set(path, runInThisContext(`(function(require, module, exports) {${outputText}\n})`));
+  }
+  return compiledModules.get(path)!;
+}
+
+/** Expands function components so their output can be inspected like host elements. */
+function renderDeep(node: React.ReactNode): React.ReactNode {
+  if (Array.isArray(node)) return node.map(renderDeep);
+  if (!React.isValidElement<Record<string, unknown>>(node)) return node;
+  if (typeof node.type === "function") {
+    return renderDeep((node.type as (props: object) => React.ReactNode)(node.props));
+  }
+  return React.cloneElement(node, undefined, renderDeep(node.props.children as React.ReactNode));
+}
+
+function hookHarness() {
   const require = createRequire(import.meta.url);
   const states: unknown[] = [];
   const memos = new Map<number, { dependencies: unknown[]; value: unknown }>();
@@ -114,7 +135,7 @@ function componentHarness(name: "app-header" | "app-sidebar") {
     ...React,
     useState(initial: unknown) {
       const index = hookIndex++;
-      if (!(index in states)) states[index] = initial;
+      if (!(index in states)) states[index] = typeof initial === "function" ? (initial as () => unknown)() : initial;
       return [states[index], (next: unknown) => {
         states[index] = typeof next === "function" ? next(states[index]) : next;
       }];
@@ -135,16 +156,9 @@ function componentHarness(name: "app-header" | "app-sidebar") {
       }
     },
   };
-  if (!compiledComponents.has(name)) {
-    const { outputText } = ts.transpileModule(
-      readFileSync(new URL(`../components/${name}.tsx`, import.meta.url), "utf8"),
-      { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } },
-    );
-    compiledComponents.set(name, runInThisContext(`(function(require, module, exports) {${outputText}\n})`));
-  }
-  const componentModule = { exports: {} as { default: (props: object) => React.ReactNode } };
-  compiledComponents.get(name)!((id: string) => {
+  const mockRequire = (id: string) => {
     if (id === "react") return react;
+    if (id === "react/jsx-runtime") return require("react/jsx-runtime");
     if (id === "next/link") return { default: "a" };
     if (id === "next/navigation") return {
       usePathname: () => pathname,
@@ -166,18 +180,21 @@ function componentHarness(name: "app-header" | "app-sidebar") {
     if (id.startsWith("@/components/")) return { default: () => null };
     if (id.startsWith("@/lib/")) return require(`./${id.slice("@/lib/".length)}.ts`);
     return require(id);
-  }, componentModule, componentModule.exports);
+  };
+  const load = <T,>(path: string) => {
+    const compiled = { exports: {} as T };
+    compileModule(path)(mockRequire, compiled, compiled.exports);
+    return compiled.exports;
+  };
 
   return {
-    actions, requests,
-    render(nextPathname = pathname, query = searchParams.toString()) {
+    actions,
+    requests,
+    load,
+    beginRender(nextPathname = pathname, query = searchParams.toString()) {
       pathname = nextPathname;
       if (query !== searchParams.toString()) searchParams = new URLSearchParams(query);
       hookIndex = 0;
-      return componentModule.exports.default({
-        role: "editor",
-        profile: { id: "user-1", role: "editor", username: "Editor", full_name: null, email: null },
-      });
     },
     flushEffects() {
       const queued = Array.from(pendingEffects.entries());
@@ -189,6 +206,25 @@ function componentHarness(name: "app-header" | "app-sidebar") {
       }
     },
     dispose() { for (const effect of effects.values()) effect.cleanup?.(); },
+  };
+}
+
+const editorProfile = { id: "user-1", role: "editor", username: "Editor", full_name: null, email: null };
+
+/** The sidebar fed by the real client-context hook, as the app shell wires them. */
+function sidebarHarness() {
+  const harness = hookHarness();
+  // Called under its own name the hook would trip the rules-of-hooks lint; the harness supplies the hook state.
+  const readClientContext = harness.load<{ useClientContext: () => unknown }>("hooks/use-client-context.ts").useClientContext;
+  const sidebar = harness.load<{ default: (props: object) => React.ReactNode }>("components/app-sidebar.tsx");
+
+  return {
+    ...harness,
+    render(nextPathname?: string, query?: string) {
+      harness.beginRender(nextPathname, query);
+      const context = readClientContext();
+      return renderDeep(sidebar.default({ profile: editorProfile, context, onOpenSearch: () => {} }));
+    },
   };
 }
 
@@ -212,127 +248,129 @@ function settleRequests() {
   return new Promise<void>((resolve) => setImmediate(resolve));
 }
 
-for (const component of ["app-header", "app-sidebar"] as const) {
-  test(`${component} makes no record requests for static article, asset or company pages`, () => {
-    const harness = componentHarness(component);
-    try {
-      for (const pathname of ["/articles", "/articles/new", "/articles/favorites", "/articles/folders", "/articles/templates", "/assets/new", "/companies/new"]) {
-        harness.render(pathname);
-        harness.flushEffects();
-        assert.equal(harness.requests.length, 0, pathname);
-      }
-    } finally { harness.dispose(); }
-  });
-
-  test(`${component} requests real article and asset records on detail and edit routes`, () => {
-    const harness = componentHarness(component);
-    try {
-      for (const collection of ["articles", "assets"]) {
-        for (const suffix of ["", "/edit"]) {
-          harness.render(`/${collection}/record%201${suffix}`);
-          harness.flushEffects();
-          const request = harness.requests.at(-1)!;
-          assert.equal(request.collection, collection);
-          assert.equal(request.params.get("fields"), "id,company_id");
-          assert.equal(request.params.get("filter"), 'id = "record 1"');
-        }
-      }
-    } finally { harness.dispose(); }
-  });
-
-  test(`${component} safely ignores malformed URI segments`, () => {
-    const harness = componentHarness(component);
-    try {
-      for (const pathname of ["/articles/%", "/assets/%FF/edit", "/companies/%E0%A4%A"]) {
-        harness.render(pathname);
-        harness.flushEffects();
-        assert.equal(harness.requests.length, 0, pathname);
-      }
-    } finally { harness.dispose(); }
-  });
-
-  for (const destination of ["/articles/next", "/assets/old", "/articles/favorites", "/articles/folders", "/articles/templates"]) {
-    test(`${component} never renders the previous record's client context on ${destination}`, async () => {
-      const harness = componentHarness(component);
-      try {
-        harness.render("/articles/old");
-        harness.flushEffects();
-        harness.requests[0].resolve([{ id: "old", company_id: "client-a" }]);
-        await settleRequests();
-        harness.render();
-        harness.flushEffects();
-        for (const request of harness.requests.slice(1)) {
-          request.resolve(request.collection === "companies" ? [{ id: "client-a", name: "Client A", website: "https://a.example" }] : [], 17);
-        }
-        await settleRequests();
-        assert.match(text(harness.render()), /Client A/);
-
-        const nextTree = harness.render(destination);
-        assert.doesNotMatch(text(nextTree), /Client A|Client KB/);
-        assert.ok(hrefs(nextTree).every((href) => !href.includes("client-a")));
-        if (component === "app-sidebar") assert.equal(nextTree, null);
-        const requestCount = harness.requests.length;
-        harness.flushEffects();
-        if (["/articles/favorites", "/articles/folders", "/articles/templates"].includes(destination)) {
-          assert.equal(harness.requests.length, requestCount);
-        } else {
-          assert.equal(harness.requests.at(-1)?.params.get("fields"), "id,company_id");
-        }
-      } finally { harness.dispose(); }
-    });
-  }
-
-  test(`${component} hides the old company's name and counts while the next company loads`, async () => {
-    const harness = componentHarness(component);
-    try {
-      harness.render("/companies/client-a");
+test("client context makes no record requests for static article, asset or company pages", () => {
+  const harness = sidebarHarness();
+  try {
+    for (const pathname of ["/articles", "/articles/new", "/articles/favorites", "/articles/folders", "/articles/templates", "/assets/new", "/companies/new"]) {
+      harness.render(pathname);
       harness.flushEffects();
-      for (const request of harness.requests) {
+      assert.equal(harness.requests.length, 0, pathname);
+    }
+  } finally { harness.dispose(); }
+});
+
+test("client context requests real article and asset records on detail and edit routes", () => {
+  const harness = sidebarHarness();
+  try {
+    for (const collection of ["articles", "assets"]) {
+      for (const suffix of ["", "/edit"]) {
+        harness.render(`/${collection}/record%201${suffix}`);
+        harness.flushEffects();
+        const request = harness.requests.at(-1)!;
+        assert.equal(request.collection, collection);
+        assert.equal(request.params.get("fields"), "id,company_id");
+        assert.equal(request.params.get("filter"), 'id = "record 1"');
+      }
+    }
+  } finally { harness.dispose(); }
+});
+
+test("client context safely ignores malformed URI segments", () => {
+  const harness = sidebarHarness();
+  try {
+    for (const pathname of ["/articles/%", "/assets/%FF/edit", "/companies/%E0%A4%A"]) {
+      harness.render(pathname);
+      harness.flushEffects();
+      assert.equal(harness.requests.length, 0, pathname);
+    }
+  } finally { harness.dispose(); }
+});
+
+for (const destination of ["/articles/next", "/assets/old", "/articles/favorites", "/articles/folders", "/articles/templates"]) {
+  test(`sidebar never renders the previous record's client on ${destination}`, async () => {
+    const harness = sidebarHarness();
+    try {
+      harness.render("/articles/old");
+      harness.flushEffects();
+      harness.requests[0].resolve([{ id: "old", company_id: "client-a" }]);
+      await settleRequests();
+      harness.render();
+      harness.flushEffects();
+      for (const request of harness.requests.slice(1)) {
         request.resolve(request.collection === "companies" ? [{ id: "client-a", name: "Client A", website: "https://a.example" }] : [], 17);
       }
       await settleRequests();
       assert.match(text(harness.render()), /Client A/);
-      const nextTree = harness.render("/companies/client-b/edit");
-      assert.doesNotMatch(text(nextTree), /Client A|a\.example|17|34/);
-      if (component === "app-sidebar") assert.ok(hrefs(nextTree).some((href) => href.includes("client-b")));
-      else assert.match(text(nextTree), /Client KB/);
-      assert.ok(hrefs(nextTree).every((href) => !href.includes("client-a")));
-      harness.flushEffects();
-    } finally { harness.dispose(); }
-  });
 
-  test(`${component} preserves seeded creation links without applying companyId to static lists`, () => {
-    const harness = componentHarness(component);
-    try {
-      for (const pathname of ["/articles/new", "/assets/new"]) {
-        const tree = harness.render(pathname, "companyId=client%201");
-        assert.ok(hrefs(tree).includes(component === "app-sidebar" ? "/articles/new?companyId=client%201" : "/articles/new"));
-        if (component === "app-header") assert.match(text(tree), /Client KB/);
+      const nextTree = harness.render(destination);
+      assert.doesNotMatch(text(nextTree), /Client A|a\.example/);
+      assert.ok(hrefs(nextTree).every((href) => !href.includes("client-a")));
+      const requestCount = harness.requests.length;
+      harness.flushEffects();
+      if (["/articles/favorites", "/articles/folders", "/articles/templates"].includes(destination)) {
+        assert.equal(harness.requests.length, requestCount);
+      } else {
+        assert.equal(harness.requests.at(-1)?.params.get("fields"), "id,company_id");
       }
-      const staticTree = harness.render("/articles/favorites", "companyId=client%201");
-      assert.doesNotMatch(text(staticTree), /Client KB/);
-      assert.ok(hrefs(staticTree).every((href) => !href.includes("companyId=")));
     } finally { harness.dispose(); }
   });
 }
 
-test("logout is cancelled before signOut and navigates with refresh only after the guard allows it", async () => {
+test("sidebar hides the old client's name and counts while the next client loads", async () => {
+  const harness = sidebarHarness();
+  try {
+    harness.render("/companies/client-a");
+    harness.flushEffects();
+    for (const request of harness.requests) {
+      request.resolve(request.collection === "companies" ? [{ id: "client-a", name: "Client A", website: "https://a.example" }] : [], 17);
+    }
+    await settleRequests();
+    const loaded = text(harness.render());
+    assert.match(loaded, /Client A/);
+    assert.match(loaded, /17/);
+    const nextTree = harness.render("/companies/client-b/edit");
+    assert.doesNotMatch(text(nextTree), /Client A|a\.example|17|34/);
+    assert.ok(hrefs(nextTree).some((href) => href.includes("client-b")));
+    assert.ok(hrefs(nextTree).every((href) => !href.includes("client-a")));
+    harness.flushEffects();
+  } finally { harness.dispose(); }
+});
+
+test("sidebar keeps seeded creation links without applying companyId to static lists", () => {
+  const harness = sidebarHarness();
+  try {
+    for (const pathname of ["/articles/new", "/assets/new"]) {
+      const tree = harness.render(pathname, "companyId=client%201");
+      assert.ok(hrefs(tree).includes("/articles/new?companyId=client%201"));
+    }
+    const staticTree = harness.render("/articles/favorites", "companyId=client%201");
+    assert.ok(hrefs(staticTree).every((href) => !href.includes("companyId=")));
+  } finally { harness.dispose(); }
+});
+
+test("sign out is cancelled before signOut and navigates with refresh only after the guard allows it", async () => {
   const previousWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
   const browser = Object.assign(new EventTarget(), { location: { href: "/articles/old/edit" } });
   Object.defineProperty(globalThis, "window", { configurable: true, value: browser });
-  const harness = componentHarness("app-header");
+  const harness = hookHarness();
+  const userMenu = harness.load<{ default: (props: object) => React.ReactNode }>("components/user-menu.tsx");
+  const render = () => {
+    harness.beginRender("/articles/old/edit");
+    return userMenu.default({ profile: editorProfile });
+  };
   try {
-    const menuButton = elements(harness.render()).find((element) => element.type === "button")!;
+    const menuButton = elements(render()).find((element) => element.type === "button")!;
     (menuButton.props.onClick as () => void)();
-    const logout = elements(harness.render()).find((element) => element.type === "button" && text(element).includes("Logout"))!;
+    const signOutButton = elements(render()).find((element) => element.type === "button" && text(element).includes("Sign out"))!;
+    assert.ok(signOutButton, "the open menu offers Sign out");
     const cancel = (event: Event) => event.preventDefault();
     browser.addEventListener(PROGRAMMATIC_NAVIGATION_EVENT, cancel);
-    await (logout.props.onClick as () => void)();
+    await (signOutButton.props.onClick as () => void)();
     assert.deepEqual(harness.actions, []);
     assert.equal(browser.location.href, "/articles/old/edit");
     browser.removeEventListener(PROGRAMMATIC_NAVIGATION_EVENT, cancel);
     browser.addEventListener(PROGRAMMATIC_NAVIGATION_EVENT, () => { harness.actions.push("guard"); });
-    await (logout.props.onClick as () => void)();
+    await (signOutButton.props.onClick as () => void)();
     assert.deepEqual(harness.actions, ["guard", "signOut", "replace:/login", "refresh"]);
     assert.equal(browser.location.href, "/articles/old/edit");
   } finally {

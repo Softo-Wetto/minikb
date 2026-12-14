@@ -1,20 +1,17 @@
 import Link from "next/link";
-import { settleConcurrent } from "@/lib/concurrent-loaders";
 import {
   ArrowLeft,
   ArrowRight,
-  BookOpenText,
-  CalendarClock,
+  Building2,
   ExternalLink,
   FilePlus2,
-  Globe2,
-  HardDrive,
-  LayoutDashboard,
+  FileText,
   Pencil,
   Plus,
   Server,
 } from "lucide-react";
 import CompanyAvatar from "@/components/company-avatar";
+import { EmptyState, SectionHeading } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import {
   companyWorkspaceHref,
@@ -22,93 +19,84 @@ import {
   type ClientView,
 } from "@/lib/client-workspace";
 import { getCompanyWebsiteHostname } from "@/lib/company-branding";
+import { settleConcurrent } from "@/lib/concurrent-loaders";
 import {
   equalsFilter,
   getRecord,
   getRecords,
 } from "@/lib/pocketbase/server";
 import { canEdit } from "@/lib/roles";
-import { cn, formatDate } from "@/lib/utils";
+import { assetTypeLabel, formatRelativeDate, relativeDatePhrase } from "@/lib/utils";
 import type { Article, Asset, Company } from "@/types/database";
-
-function assetTypeLabel(value?: string | null) {
-  return (value || "asset")
-    .replace(/_/g, " ")
-    .replace(/\b\w/g, (letter) => letter.toUpperCase());
-}
 
 function parsePage(value?: string | string[]) {
   const parsed = Number.parseInt(Array.isArray(value) ? value[0] : value || "1", 10);
   return Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
 }
-function CompanyTabs({ companyId, view }: { companyId: string; view: ClientView }) {
+
+function CompanyTabs({
+  companyId,
+  view,
+  articleTotal,
+  assetTotal,
+}: {
+  companyId: string;
+  view: ClientView;
+  articleTotal: number;
+  assetTotal: number;
+}) {
   const tabs = [
-    { label: "Overview", value: "overview" as const, icon: LayoutDashboard },
-    { label: "Articles", value: "articles" as const, icon: BookOpenText },
-    { label: "Assets", value: "assets" as const, icon: Server },
+    { label: "Overview", value: "overview" as const, count: null },
+    { label: "Articles", value: "articles" as const, count: articleTotal },
+    { label: "Assets", value: "assets" as const, count: assetTotal },
   ];
 
   return (
-    <nav
-      aria-label="Client workspace views"
-      className="surface-panel flex min-h-12 items-center gap-1 overflow-x-auto rounded-lg p-1.5"
-    >
-      {tabs.map((tab) => {
-        const Icon = tab.icon;
-        const active = tab.value === view;
-
-        return (
-          <Link
-            key={tab.value}
-            href={companyWorkspaceHref(companyId, tab.value)}
-            scroll={false}
-            aria-current={active ? "page" : undefined}
-            className={cn(
-              "kb-interactive-control kb-interactive-control-client inline-flex h-9 shrink-0 items-center gap-2 rounded-md px-3 text-sm font-semibold",
-              active
-                ? "bg-sky-400/12 text-sky-100 ring-1 ring-inset ring-sky-400/25"
-                : "text-slate-400 hover:bg-slate-900/75 hover:text-white",
-            )}
-          >
-            <Icon className="h-4 w-4" />
-            {tab.label}
-          </Link>
-        );
-      })}
+    <nav aria-label="Client sections" className="tabs mb-6">
+      {tabs.map((tab) => (
+        <Link
+          key={tab.value}
+          href={companyWorkspaceHref(companyId, tab.value)}
+          scroll={false}
+          aria-current={tab.value === view ? "page" : undefined}
+          className="tab"
+        >
+          {tab.label}
+          {tab.count !== null && <span className="tab-count tabular-nums">{tab.count}</span>}
+        </Link>
+      ))}
     </nav>
   );
 }
 
-function WorkspacePagination({
+function Pagination({
   companyId,
   view,
   page,
   totalPages,
-  totalCount,
 }: {
   companyId: string;
   view: Exclude<ClientView, "overview">;
   page: number;
   totalPages: number;
-  totalCount: number;
 }) {
   if (totalPages <= 1) return null;
 
   const currentPage = Math.min(Math.max(page, 1), totalPages);
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-800 px-4 py-3">
-      <p className="text-xs text-slate-500">
-        Page {currentPage} of {totalPages} - {totalCount} records
+    <div className="flex items-center justify-between gap-3 border-t border-line px-4 py-3">
+      <p className="text-[13px] text-fg-3">
+        Page {currentPage} of {totalPages}
       </p>
       <div className="flex items-center gap-2">
         {currentPage > 1 && (
           <Link
             href={companyWorkspaceHref(companyId, view, currentPage - 1)}
             scroll={false}
-            className="kb-interactive-control kb-interactive-control-client inline-flex h-8 items-center gap-1.5 rounded-md border border-slate-700 px-2.5 text-xs font-semibold text-slate-300"
+            className="btn btn-secondary btn-sm"
           >
-            <ArrowLeft className="h-3.5 w-3.5" />
+            <ArrowLeft />
             Previous
           </Link>
         )}
@@ -116,169 +104,66 @@ function WorkspacePagination({
           <Link
             href={companyWorkspaceHref(companyId, view, currentPage + 1)}
             scroll={false}
-            className="kb-interactive-control kb-interactive-control-client inline-flex h-8 items-center gap-1.5 rounded-md border border-slate-700 px-2.5 text-xs font-semibold text-slate-300"
+            className="btn btn-secondary btn-sm"
           >
             Next
-            <ArrowRight className="h-3.5 w-3.5" />
+            <ArrowRight />
           </Link>
         )}
       </div>
     </div>
   );
 }
-function ArticlePanel({
-  articles,
-  companyId,
-  totalCount,
-  page = 1,
-  totalPages = 1,
-  compact = false,
-}: {
-  articles: Article[];
-  companyId: string;
-  totalCount: number;
-  page?: number;
-  totalPages?: number;
-  compact?: boolean;
-}) {
+
+function ArticleRows({ articles, now }: { articles: Article[]; now: Date }) {
   return (
-    <section className="surface-panel overflow-hidden rounded-lg">
-      <div className="flex min-h-12 items-center justify-between gap-3 border-b border-slate-800 px-4 py-3">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <BookOpenText className="h-4 w-4 shrink-0 text-orange-300" />
-          <h2 className="truncate text-sm font-semibold text-white">
-            Knowledge Base
-          </h2>
-          <span className="rounded-md border border-slate-800 bg-slate-950/70 px-1.5 py-0.5 text-[11px] font-semibold text-slate-400">
-            {totalCount}
+    <div className="divide-line">
+      {articles.map((article) => (
+        <Link key={article.id} href={`/articles/${article.id}`} className="row-link group">
+          <FileText className="h-4 w-4 shrink-0 text-fg-3" />
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-[0.9375rem] font-medium text-fg group-hover:text-white">
+              {article.title}
+            </span>
+            <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[13px] text-fg-3">
+              <span className="truncate">{article.category || "General"}</span>
+              {article.is_draft && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="text-sky-300/90">Draft</span>
+                </>
+              )}
+            </span>
           </span>
-        </div>
-        {compact && totalCount > 0 && (
-          <Link
-            href={companyWorkspaceHref(companyId, "articles")}
-            scroll={false}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-400 transition hover:text-orange-200"
-          >
-            View all
-            <ArrowRight className="h-3.5 w-3.5" />
-          </Link>
-        )}
-      </div>
-      <div className="divide-y divide-slate-800">
-        {articles.length === 0 && (
-          <div className="px-4 py-8 text-center text-sm text-slate-500">
-            {totalCount > 0 ? "No articles on this page." : "No client articles yet."}
-          </div>
-        )}
-        {articles.map((article) => (
-          <Link
-            key={article.id}
-            href={`/articles/${article.id}`}
-            className="group kb-interactive-row flex min-h-16 items-center justify-between gap-4 px-4 py-3 transition hover:bg-slate-900/75"
-          >
-            <span className="min-w-0">
-              <span className="block truncate text-sm font-semibold text-slate-100 transition group-hover:text-orange-200">
-                {article.title}
-              </span>
-              <span className="mt-1 block truncate text-xs text-slate-500">
-                {article.category || "General"}
-              </span>
-            </span>
-            <span className="shrink-0 text-xs text-slate-500">
-              {formatDate(article.updated_at || article.created_at)}
-            </span>
-          </Link>
-        ))}
-      </div>
-      {!compact && (
-        <WorkspacePagination
-          companyId={companyId}
-          view="articles"
-          page={page}
-          totalPages={totalPages}
-          totalCount={totalCount}
-        />
-      )}
-    </section>
+          <span className="shrink-0 text-[13px] text-fg-3">
+            {formatRelativeDate(article.updated_at || article.created_at, now)}
+          </span>
+        </Link>
+      ))}
+    </div>
   );
 }
 
-function AssetPanel({
-  assets,
-  companyId,
-  totalCount,
-  page = 1,
-  totalPages = 1,
-  compact = false,
-}: {
-  assets: Asset[];
-  companyId: string;
-  totalCount: number;
-  page?: number;
-  totalPages?: number;
-  compact?: boolean;
-}) {
+function AssetRows({ assets, now }: { assets: Asset[]; now: Date }) {
   return (
-    <section className="surface-panel overflow-hidden rounded-lg">
-      <div className="flex min-h-12 items-center justify-between gap-3 border-b border-slate-800 px-4 py-3">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <Server className="h-4 w-4 shrink-0 text-orange-300" />
-          <h2 className="truncate text-sm font-semibold text-white">Assets</h2>
-          <span className="rounded-md border border-slate-800 bg-slate-950/70 px-1.5 py-0.5 text-[11px] font-semibold text-slate-400">
-            {totalCount}
+    <div className="divide-line">
+      {assets.map((asset) => (
+        <Link key={asset.id} href={`/assets/${asset.id}`} className="row-link group">
+          <Server className="h-4 w-4 shrink-0 text-fg-3" />
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-[0.9375rem] font-medium text-fg group-hover:text-white">
+              {asset.name}
+            </span>
+            <span className="mt-0.5 block truncate text-[13px] text-fg-3">
+              {assetTypeLabel(asset.asset_type)}
+            </span>
           </span>
-        </div>
-        {compact && totalCount > 0 && (
-          <Link
-            href={companyWorkspaceHref(companyId, "assets")}
-            scroll={false}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-400 transition hover:text-orange-200"
-          >
-            View all
-            <ArrowRight className="h-3.5 w-3.5" />
-          </Link>
-        )}
-      </div>
-      <div className="divide-y divide-slate-800">
-        {assets.length === 0 && (
-          <div className="px-4 py-8 text-center text-sm text-slate-500">
-            {totalCount > 0 ? "No assets on this page." : "No linked assets yet."}
-          </div>
-        )}
-        {assets.map((asset) => (
-          <Link
-            key={asset.id}
-            href={`/assets/${asset.id}`}
-            className="group kb-interactive-row flex min-h-16 items-center gap-3 px-4 py-3 transition hover:bg-slate-900/75"
-          >
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-slate-950 text-orange-300 ring-1 ring-slate-800 transition group-hover:ring-orange-400/35">
-              <HardDrive className="h-4 w-4" />
-            </span>
-            <span className="min-w-0">
-              <span className="block truncate text-sm font-semibold text-white transition group-hover:text-orange-200">
-                {asset.name}
-              </span>
-              <span className="mt-1 block truncate text-xs uppercase text-slate-500">
-                {assetTypeLabel(asset.asset_type)}
-              </span>
-            </span>
-            <span className="ml-auto hidden shrink-0 items-center gap-1.5 text-xs text-slate-500 sm:inline-flex">
-              <CalendarClock className="h-3.5 w-3.5" />
-              {formatDate(asset.updated_at || asset.created_at)}
-            </span>
-          </Link>
-        ))}
-      </div>
-      {!compact && (
-        <WorkspacePagination
-          companyId={companyId}
-          view="assets"
-          page={page}
-          totalPages={totalPages}
-          totalCount={totalCount}
-        />
-      )}
-    </section>
+          <span className="shrink-0 text-[13px] text-fg-3">
+            {formatRelativeDate(asset.updated_at || asset.created_at, now)}
+          </span>
+        </Link>
+      ))}
+    </div>
   );
 }
 
@@ -299,234 +184,199 @@ export default async function CompanyPage({
     Array.isArray(query.view) ? query.view[0] : query.view,
   );
   const requestedPage = parsePage(query.page);
-  let company: Company | null = null;
-  let articles: Article[] = [];
-  let assets: Asset[] = [];
-  let articleTotal = 0;
-  let assetTotal = 0;
-  let articlePage = 1;
-  let assetPage = 1;
-  let articleTotalPages = 1;
-  let assetTotalPages = 1;
 
   const [companyResult, articleResult, assetResult] = await settleConcurrent([
     () => getRecord<Company>("companies", id),
     () => getRecords<Article>("articles", {
+      fields: "id,title,category,is_draft,updated_at,created_at",
       filter: equalsFilter("company_id", id),
       sort: "-updated_at",
       page: view === "articles" ? requestedPage : 1,
-      perPage: view === "articles" ? 50 : view === "overview" ? 5 : 1,
+      perPage: view === "articles" ? 50 : view === "overview" ? 6 : 1,
     }),
     () => getRecords<Asset>("assets", {
+      fields: "id,name,asset_type,updated_at,created_at",
       filter: equalsFilter("company_id", id),
       sort: "-updated_at",
       page: view === "assets" ? requestedPage : 1,
-      perPage: view === "assets" ? 50 : view === "overview" ? 5 : 1,
+      perPage: view === "assets" ? 50 : view === "overview" ? 6 : 1,
     }),
   ]);
 
-  if (companyResult.status === "fulfilled") {
-    company = companyResult.value;
-  }
-
-  if (articleResult.status === "fulfilled") {
-    articles = articleResult.value.items;
-    articleTotal = articleResult.value.totalItems;
-    articlePage = articleResult.value.page;
-    articleTotalPages = Math.max(articleResult.value.totalPages, 1);
-  }
-
-  if (assetResult.status === "fulfilled") {
-    assets = assetResult.value.items;
-    assetTotal = assetResult.value.totalItems;
-    assetPage = assetResult.value.page;
-    assetTotalPages = Math.max(assetResult.value.totalPages, 1);
-  }
+  const company = companyResult.status === "fulfilled" ? companyResult.value : null;
+  const articles = articleResult.status === "fulfilled" ? articleResult.value.items : [];
+  const articleTotal = articleResult.status === "fulfilled" ? articleResult.value.totalItems : 0;
+  const articlePage = articleResult.status === "fulfilled" ? articleResult.value.page : 1;
+  const articleTotalPages = articleResult.status === "fulfilled"
+    ? Math.max(articleResult.value.totalPages, 1)
+    : 1;
+  const assets = assetResult.status === "fulfilled" ? assetResult.value.items : [];
+  const assetTotal = assetResult.status === "fulfilled" ? assetResult.value.totalItems : 0;
+  const assetPage = assetResult.status === "fulfilled" ? assetResult.value.page : 1;
+  const assetTotalPages = assetResult.status === "fulfilled"
+    ? Math.max(assetResult.value.totalPages, 1)
+    : 1;
 
   if (!company) {
     return (
-      <div className="surface-panel rounded-lg p-8 text-slate-300">
-        Company not found.
+      <div className="page">
+        <EmptyState
+          icon={Building2}
+          title="Client not found"
+          description="It may have been deleted."
+          action={<Link href="/companies" className="btn btn-secondary">Back to clients</Link>}
+        />
       </div>
     );
   }
 
+  const editor = canEdit(profile.role);
   const hostname = getCompanyWebsiteHostname(company.website);
+  const now = new Date();
+  const newArticleHref = `/articles/new?companyId=${encodeURIComponent(company.id)}`;
+  const newAssetHref = `/assets/new?companyId=${encodeURIComponent(company.id)}`;
+
+  const articleEmpty = (
+    <EmptyState
+      icon={FileText}
+      title="No articles for this client yet"
+      action={editor ? <Link href={newArticleHref} className="btn btn-secondary btn-sm">New article</Link> : undefined}
+    />
+  );
+  const assetEmpty = (
+    <EmptyState
+      icon={Server}
+      title="No assets for this client yet"
+      action={editor ? <Link href={newAssetHref} className="btn btn-secondary btn-sm">New asset</Link> : undefined}
+    />
+  );
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Link
-          href="/companies"
-          className="kb-interactive-control inline-flex h-9 items-center gap-2 rounded-md border border-slate-800 bg-slate-950/65 px-3 text-sm font-semibold text-slate-400"
-        >
-          <ArrowLeft className="h-4 w-4" />
-          Companies
-        </Link>
+    <div className="page">
+      <Link
+        href="/companies"
+        className="mb-4 inline-flex items-center gap-1 text-sm text-fg-2 transition-colors hover:text-fg"
+      >
+        <ArrowLeft className="h-4 w-4" />
+        Clients
+      </Link>
 
-        {canEdit(profile.role) && (
-          <div className="flex flex-wrap gap-2">
-            <Link
-              href={`/companies/${company.id}/edit`}
-              className="kb-interactive-control inline-flex h-9 items-center gap-2 rounded-md border border-slate-700 px-3 text-sm font-semibold text-slate-200"
-            >
-              <Pencil className="h-4 w-4" />
-              Edit company
-            </Link>
-            <Link
-              href={`/articles/new?companyId=${company.id}`}
-              className="kb-interactive-control inline-flex h-9 items-center gap-2 rounded-md border border-slate-700 px-3 text-sm font-semibold text-slate-200"
-            >
-              <FilePlus2 className="h-4 w-4" />
-              New article
-            </Link>
-            <Link
-              href={`/assets/new?companyId=${company.id}`}
-              className="inline-flex h-9 items-center gap-2 rounded-md bg-orange-500 px-3 text-sm font-semibold text-white transition hover:bg-orange-400"
-            >
-              <Plus className="h-4 w-4" />
-              New asset
-            </Link>
-          </div>
-        )}
-      </div>
-
-      <section className="surface-panel overflow-hidden rounded-lg">
-        <div className="relative px-5 py-5 sm:px-6 sm:py-6">
-          <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-sky-300/0 via-sky-300/45 to-orange-300/0" />
-          <div className="flex flex-col justify-between gap-5 lg:flex-row lg:items-center">
-            <div className="flex min-w-0 items-center gap-4">
-              <CompanyAvatar
-                name={company.name}
-                website={company.website}
-                size="lg"
-              />
-              <div className="min-w-0">
-                <p className="text-xs font-semibold uppercase tracking-wide text-orange-300">
-                  Client workspace
-                </p>
-                <h1 className="mt-1.5 truncate text-3xl font-semibold text-white">
-                  {company.name}
-                </h1>
-                {company.website ? (
-                  <a
-                    href={company.website}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="mt-2 inline-flex max-w-full items-center gap-2 text-sm text-slate-400 transition hover:text-orange-200"
-                  >
-                    <Globe2 className="h-3.5 w-3.5 shrink-0" />
-                    <span className="truncate">{hostname || company.website}</span>
-                    <ExternalLink className="h-3.5 w-3.5 shrink-0" />
-                  </a>
-                ) : (
-                  <p className="mt-2 text-sm text-slate-500">No website recorded.</p>
-                )}
-              </div>
+      <header className="mb-6 flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
+        <div className="flex min-w-0 items-start gap-4">
+          <CompanyAvatar name={company.name} website={company.website} size="lg" />
+          <div className="min-w-0 pt-0.5">
+            <h1 className="truncate text-[1.75rem] font-semibold leading-tight tracking-[-0.015em] text-fg">
+              {company.name}
+            </h1>
+            <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-fg-3">
+              {company.website ? (
+                <a
+                  href={company.website}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex min-w-0 items-center gap-1 text-fg-2 transition-colors hover:text-fg"
+                >
+                  <span className="truncate">{hostname || company.website}</span>
+                  <ExternalLink className="h-3.5 w-3.5 shrink-0" />
+                </a>
+              ) : (
+                <span>No website</span>
+              )}
+              {/* On phones the two parts wrap onto separate lines, where a dot would dangle. */}
+              <span aria-hidden="true" className="hidden sm:inline">·</span>
+              <span>Updated {relativeDatePhrase(company.updated_at || company.created_at, now)}</span>
             </div>
-
-            <div className="grid min-w-0 grid-cols-3 overflow-hidden rounded-lg border border-slate-800 bg-slate-800 sm:min-w-[390px]">
-              <div className="bg-slate-950/85 p-3.5">
-                <p className="text-[11px] uppercase text-slate-500">Articles</p>
-                <p className="mt-1 text-2xl font-semibold text-white">{articleTotal}</p>
-              </div>
-              <div className="border-x border-slate-800 bg-slate-950/85 p-3.5">
-                <p className="text-[11px] uppercase text-slate-500">Assets</p>
-                <p className="mt-1 text-2xl font-semibold text-white">{assetTotal}</p>
-              </div>
-              <div className="bg-slate-950/85 p-3.5">
-                <p className="text-[11px] uppercase text-slate-500">Updated</p>
-                <p className="mt-2 truncate text-xs font-semibold text-white">
-                  {formatDate(company.updated_at || company.created_at)}
-                </p>
-              </div>
-            </div>
-          </div>
-
-          {company.description && (
-            <p className="mt-5 max-w-4xl border-t border-slate-800 pt-4 text-sm leading-6 text-slate-300">
-              {company.description}
-            </p>
-          )}
-        </div>
-      </section>
-
-      <CompanyTabs companyId={company.id} view={view} />
-
-      {view === "overview" && (
-        <div className="grid items-start gap-4 2xl:grid-cols-[minmax(0,1fr)_420px]">
-          <ArticlePanel
-            articles={articles}
-            companyId={company.id}
-            totalCount={articleTotal}
-            compact
-          />
-          <AssetPanel
-            assets={assets}
-            companyId={company.id}
-            totalCount={assetTotal}
-            compact
-          />
-        </div>
-      )}
-      {view === "articles" && (
-        <ArticlePanel
-          articles={articles}
-          companyId={company.id}
-          totalCount={articleTotal}
-          page={articlePage}
-          totalPages={articleTotalPages}
-        />
-      )}
-      {view === "assets" && (
-        <AssetPanel
-          assets={assets}
-          companyId={company.id}
-          totalCount={assetTotal}
-          page={assetPage}
-          totalPages={assetTotalPages}
-        />
-      )}
-
-      <section className="surface-panel rounded-lg p-4">
-        <div className="flex flex-col justify-between gap-3 md:flex-row md:items-center">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-              Client shortcuts
-            </p>
-            <p className="mt-1 text-sm text-slate-400">
-              Add knowledge and inventory directly to {company.name}.
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Link
-              href={`/articles/new?companyId=${company.id}`}
-              className="kb-interactive-control inline-flex h-9 items-center gap-2 rounded-md border border-slate-700 px-3 text-sm font-semibold text-slate-200"
-            >
-              <FilePlus2 className="h-4 w-4" />
-              Create article
-            </Link>
-            <Link
-              href={`/assets/new?companyId=${company.id}`}
-              className="kb-interactive-control inline-flex h-9 items-center gap-2 rounded-md border border-slate-700 px-3 text-sm font-semibold text-slate-200"
-            >
-              <Server className="h-4 w-4" />
-              Add asset
-            </Link>
-            {company.website && (
-              <a
-                href={company.website}
-                target="_blank"
-                rel="noreferrer"
-                className="kb-interactive-control inline-flex h-9 items-center gap-2 rounded-md border border-slate-700 px-3 text-sm font-semibold text-slate-200"
-              >
-                <ExternalLink className="h-4 w-4" />
-                Open website
-              </a>
+            {company.description && (
+              <p className="mt-3 max-w-2xl text-[0.9375rem] leading-relaxed text-fg-2">
+                {company.description}
+              </p>
             )}
           </div>
         </div>
-      </section>
+
+        {editor && (
+          <div className="flex shrink-0 flex-wrap gap-2">
+            <Link href={`/companies/${company.id}/edit`} className="btn btn-ghost">
+              <Pencil />
+              Edit
+            </Link>
+            <Link href={newAssetHref} className="btn btn-secondary">
+              <Plus />
+              New asset
+            </Link>
+            <Link href={newArticleHref} className="btn btn-primary">
+              <FilePlus2 />
+              New article
+            </Link>
+          </div>
+        )}
+      </header>
+
+      <CompanyTabs
+        companyId={company.id}
+        view={view}
+        articleTotal={articleTotal}
+        assetTotal={assetTotal}
+      />
+
+      {view === "overview" && (
+        <div className="grid items-start gap-8 lg:grid-cols-2">
+          <section>
+            <SectionHeading
+              title="Recent articles"
+              action={
+                articleTotal > articles.length ? (
+                  <Link href={companyWorkspaceHref(company.id, "articles")} scroll={false} className="link text-sm">
+                    View all {articleTotal}
+                  </Link>
+                ) : undefined
+              }
+            />
+            <div className="panel overflow-hidden">
+              {articles.length ? <ArticleRows articles={articles} now={now} /> : articleEmpty}
+            </div>
+          </section>
+          <section>
+            <SectionHeading
+              title="Assets"
+              action={
+                assetTotal > assets.length ? (
+                  <Link href={companyWorkspaceHref(company.id, "assets")} scroll={false} className="link text-sm">
+                    View all {assetTotal}
+                  </Link>
+                ) : undefined
+              }
+            />
+            <div className="panel overflow-hidden">
+              {assets.length ? <AssetRows assets={assets} now={now} /> : assetEmpty}
+            </div>
+          </section>
+        </div>
+      )}
+
+      {view === "articles" && (
+        <div className="panel overflow-hidden">
+          {articles.length ? <ArticleRows articles={articles} now={now} /> : articleEmpty}
+          <Pagination
+            companyId={company.id}
+            view="articles"
+            page={articlePage}
+            totalPages={articleTotalPages}
+          />
+        </div>
+      )}
+
+      {view === "assets" && (
+        <div className="panel overflow-hidden">
+          {assets.length ? <AssetRows assets={assets} now={now} /> : assetEmpty}
+          <Pagination
+            companyId={company.id}
+            view="assets"
+            page={assetPage}
+            totalPages={assetTotalPages}
+          />
+        </div>
+      )}
     </div>
   );
 }

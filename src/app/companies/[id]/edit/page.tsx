@@ -1,6 +1,7 @@
 import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
+import { Building2, ShieldAlert } from "lucide-react";
 import CompanyForm from "@/components/company-form";
+import { EmptyState, PageHeader } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { canEdit } from "@/lib/roles";
 import { getRecord } from "@/lib/pocketbase/server";
@@ -16,8 +17,13 @@ export default async function EditCompanyPage({
 
   if (!canEdit(profile.role)) {
     return (
-      <div className="rounded-2xl border border-slate-800 bg-slate-950/80 p-8 text-slate-300">
-        You do not have permission to edit company details.
+      <div className="page-narrow">
+        <EmptyState
+          icon={ShieldAlert}
+          title="You can't edit clients"
+          description="Ask an admin for editor access."
+          action={<Link href={`/companies/${encodeURIComponent(id)}`} className="btn btn-secondary">Back to client</Link>}
+        />
       </div>
     );
   }
@@ -32,22 +38,23 @@ export default async function EditCompanyPage({
 
   if (!company) {
     return (
-      <div className="rounded-2xl border border-slate-800 bg-slate-950/80 p-8 text-slate-300">
-        Company not found.
+      <div className="page-narrow">
+        <EmptyState
+          icon={Building2}
+          title="Client not found"
+          description="It may have been deleted."
+          action={<Link href="/companies" className="btn btn-secondary">Back to clients</Link>}
+        />
       </div>
     );
   }
 
   return (
-    <div className="max-w-5xl space-y-4">
-      <Link
-        href={`/companies/${company.id}`}
-        className="group inline-flex h-9 items-center gap-2 rounded border border-slate-800 bg-slate-950/70 px-3 text-sm font-medium text-slate-300 shadow-sm transition hover:border-orange-500/45 hover:bg-slate-900 hover:text-orange-200"
-      >
-        <ArrowLeft className="h-4 w-4 transition group-hover:-translate-x-0.5" />
-        Back to {company.name}
-      </Link>
-
+    <div className="page-narrow">
+      <PageHeader
+        title="Edit client"
+        back={{ href: `/companies/${company.id}`, label: company.name }}
+      />
       <CompanyForm mode="edit" company={company} />
     </div>
   );

@@ -1,4 +1,7 @@
+import Link from "next/link";
+import { FileQuestion } from "lucide-react";
 import EditArticleForm from "@/components/edit-article-form";
+import { EmptyState } from "@/components/ui";
 import { settleConcurrent } from "@/lib/concurrent-loaders";
 import { equalsFilter, getRecord, getRecords } from "@/lib/pocketbase/server";
 import { requireEditor } from "@/lib/auth";
@@ -54,8 +57,13 @@ export default async function EditArticlePage({
     : [];
   if (!article) {
     return (
-      <div className="rounded border border-zinc-800 bg-zinc-950 p-6 text-zinc-300">
-        Article not found.
+      <div className="page">
+        <EmptyState
+          icon={FileQuestion}
+          title="Article not found"
+          description="It may have been deleted or moved."
+          action={<Link href="/articles" className="btn btn-secondary">Back to articles</Link>}
+        />
       </div>
     );
   }

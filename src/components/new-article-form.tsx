@@ -3,8 +3,14 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { Loader2 } from "lucide-react";
 import AiArticleDraftButton from "@/components/ai-article-draft-button";
-import ArticleFolderPicker from "@/components/article-folder-picker";
+import {
+  ArticleDetailsFields,
+  EditorSection,
+  EditorTitleFields,
+  EditorTopBar,
+} from "@/components/article-editor-parts";
 import ArticleRecoveryBanner from "@/components/article-recovery-banner";
 import ArticleTemplatePicker from "@/components/article-template-picker";
 import RichTextEditor from "@/components/rich-text-editor";
@@ -176,9 +182,34 @@ export default function NewArticleForm({
     }
   }
 
+  const backHref = initialCompanyId ? `/companies/${initialCompanyId}` : "/articles";
+  const status = isDirty ? (lastSavedAt ? "Draft kept in this browser" : "Not saved yet") : undefined;
+  const primaryLabel = primaryDraft ? "Save draft" : "Publish";
+  const secondaryLabel = primaryDraft ? "Publish" : "Save draft";
+  const primaryBusy = savingMode === (primaryDraft ? "draft" : "publish");
+  const secondaryBusy = savingMode === (primaryDraft ? "publish" : "draft");
+
   return (
-    <form onSubmit={(event) => saveArticle(event, primaryDraft)} className="kb-article-editor-form grid gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
-      <section className="min-w-0 rounded border border-zinc-800 bg-black">
+    <form
+      onSubmit={(event) => saveArticle(event, primaryDraft)}
+      className="kb-article-editor mx-auto grid max-w-[88rem] gap-x-10 gap-y-10 xl:grid-cols-[minmax(0,1fr)_18rem]"
+    >
+      <div className="min-w-0">
+        <EditorTopBar back={{ href: backHref, label: "Cancel" }} status={status}>
+          <button
+            type="button"
+            disabled={!!savingMode}
+            onClick={(event) => saveArticle(event, !primaryDraft)}
+            className="btn btn-secondary btn-sm"
+          >
+            {secondaryBusy ? "Saving…" : secondaryLabel}
+          </button>
+          <button type="submit" disabled={!!savingMode} className="btn btn-primary btn-sm">
+            {primaryBusy && <Loader2 className="h-4 w-4 animate-spin" />}
+            {primaryBusy ? "Saving…" : primaryLabel}
+          </button>
+        </EditorTopBar>
+
         {recovery && (
           <ArticleRecoveryBanner
             snapshot={recovery}
@@ -189,171 +220,67 @@ export default function NewArticleForm({
             onDiscard={discardRecovery}
           />
         )}
-        <ArticleTemplatePicker
-          templates={templates}
-          initialTemplateId={initialTemplateId}
-          hasContent={hasMeaningfulRecovery(formFields)}
-          onApply={applyTemplate}
+
+        <EditorTitleFields
+          title={title}
+          onTitleChange={setTitle}
+          summary={summary}
+          onSummaryChange={setSummary}
         />
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800 px-4 py-3">
-          <div>
-            <p className="text-sm font-semibold text-white">Need a starting point?</p>
-            <p className="text-sm text-zinc-500">
-              Generate a structured draft, then refine it before publishing.
-            </p>
-          </div>
-          <AiArticleDraftButton
-            currentTitle={title}
-            currentSummary={summary}
-            currentContent={content}
-            currentCategory={category}
-            currentTags={tags}
-            onApply={(draft) => {
-              setTitle(draft.title);
-              setSummary(draft.summary);
-              setContent(draft.content);
-              setCategory(draft.category || "General");
-              setTags(draft.tags.join(", "));
-            }}
-          />
-        </div>
+        <RichTextEditor value={content} onChange={setContent} articleOptions={articleOptions} />
+      </div>
 
-        <div className="border-b border-zinc-800 px-4 py-3">
-          <label className="mb-2 block text-sm font-medium text-white">
-            Name<span className="text-red-400">*</span>
-          </label>
-          <input
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            required
-            className="w-full rounded border border-zinc-700 bg-zinc-950 px-4 py-3 text-3xl font-medium text-white outline-none"
-          />
-        </div>
-
-        <div className="border-b border-zinc-800 px-4 py-3">
-          <label className="mb-2 block text-sm font-medium text-zinc-300">
-            Summary
-          </label>
-          <textarea
-            value={summary}
-            onChange={(e) => setSummary(e.target.value)}
-            rows={3}
-            className="w-full rounded border border-zinc-700 bg-zinc-950 px-3 py-2 text-zinc-200 outline-none"
-          />
-        </div>
-
-        <div className="px-4 py-4">
-          <RichTextEditor value={content} onChange={setContent} articleOptions={articleOptions} />
-        </div>
-      </section>
-
-      <aside className="rounded border border-zinc-800 bg-zinc-900/70">
-        <div className="border-b border-zinc-800 px-4 py-4">
-          <div className="text-sm text-zinc-300">
-            <span className="font-semibold">Local recovery:</span>{" "}
-            {lastSavedAt ? "Saved in this browser" : "Ready while you write"}
-          </div>
-
-          <div className="mt-4 space-y-3">
-            <button
-              type="submit"
-              disabled={!!savingMode}
-              className="w-full rounded bg-[#f04b23] px-4 py-3 text-sm font-semibold text-white hover:brightness-110 disabled:opacity-50"
-            >
-              {primaryDraft
-                ? savingMode === "draft"
-                  ? "Saving draft..."
-                  : "Save Draft"
-                : savingMode === "publish"
-                  ? "Publishing..."
-                  : "Publish"}
-            </button>
-
-            <button
-              type="button"
-              disabled={!!savingMode}
-              onClick={(event) => saveArticle(event, !primaryDraft)}
-              className="w-full rounded border border-slate-700 bg-slate-900 px-4 py-3 text-sm font-semibold text-slate-100 transition hover:border-orange-500/60 hover:text-orange-200 disabled:opacity-50"
-            >
-              {primaryDraft
-                ? savingMode === "publish"
-                  ? "Publishing..."
-                  : "Publish Now"
-                : savingMode === "draft"
-                  ? "Saving draft..."
-                  : "Save Draft"}
-            </button>
-
-            <Link
-              href="/articles"
-              className="block w-full rounded border border-[#f04b23] px-4 py-3 text-center text-sm font-semibold text-[#f04b23] hover:bg-[#f04b23]/10"
-            >
-              Close
+      <aside className="min-w-0 space-y-6">
+        <EditorSection
+          title="Start from"
+          action={
+            <Link href="/articles/templates" className="text-[13px] text-fg-3 transition-colors hover:text-fg">
+              Templates
             </Link>
-          </div>
-        </div>
-
-        <div className="px-4 py-5">
-          <h2 className="mb-4 text-2xl font-semibold text-white">Meta</h2>
-
-          <div className="space-y-4">
-            <ArticleFolderPicker
-              value={category}
-              folders={folders}
-              onChange={setCategory}
+          }
+        >
+          <div className="space-y-3">
+            <ArticleTemplatePicker
+              templates={templates}
+              initialTemplateId={initialTemplateId}
+              hasContent={hasMeaningfulRecovery(formFields)}
+              onApply={applyTemplate}
             />
-
-            <div>
-              <label className="mb-2 block text-sm font-medium text-white">
-                Company
-              </label>
-              <select
-                value={companyId}
-                onChange={(e) => setCompanyId(e.target.value)}
-                className="w-full rounded border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-white outline-none"
-              >
-                <option value="">No company</option>
-                {companies.map((company) => (
-                  <option key={company.id} value={company.id}>
-                    {company.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="mb-2 block text-sm font-medium text-white">
-                Tags
-              </label>
-              <input
-                value={tags}
-                onChange={(e) => setTags(e.target.value)}
-                placeholder="comma, separated, tags"
-                className="w-full rounded border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-white outline-none"
-              />
-            </div>
-
-            <label className="flex items-center gap-3 text-sm text-zinc-300">
-              <input
-                type="checkbox"
-                checked={isPinned}
-                onChange={(e) => setIsPinned(e.target.checked)}
-              />
-              Pinned
-            </label>
-
-            <label className="flex items-center gap-3 text-sm text-zinc-300">
-              <input
-                type="checkbox"
-                checked={isInternal}
-                disabled={!allowPublicArticles}
-                onChange={(e) => setIsInternal(e.target.checked)}
-              />
-              {allowPublicArticles ? "Internal only" : "Internal only enforced"}
-            </label>
-
+            <AiArticleDraftButton
+              currentTitle={title}
+              currentSummary={summary}
+              currentContent={content}
+              currentCategory={category}
+              currentTags={tags}
+              className="btn btn-ghost btn-sm -ml-2 text-fg-2"
+              onApply={(draft) => {
+                setTitle(draft.title);
+                setSummary(draft.summary);
+                setContent(draft.content);
+                setCategory(draft.category || "General");
+                setTags(draft.tags.join(", "));
+              }}
+            />
           </div>
-        </div>
+        </EditorSection>
+
+        <EditorSection title="Details">
+          <ArticleDetailsFields
+            companies={companies}
+            companyId={companyId}
+            onCompanyChange={setCompanyId}
+            folders={folders}
+            category={category}
+            onCategoryChange={setCategory}
+            tags={tags}
+            onTagsChange={setTags}
+            isPinned={isPinned}
+            onPinnedChange={setIsPinned}
+            isInternal={allowPublicArticles ? isInternal : true}
+            onInternalChange={setIsInternal}
+            internalLocked={!allowPublicArticles}
+          />
+        </EditorSection>
       </aside>
     </form>
   );

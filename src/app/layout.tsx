@@ -1,6 +1,5 @@
 import "@/app/globals.css";
-import "@/app/workspace-polish.css";
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist } from "next/font/google";
 import AppShell from "@/components/app-shell";
 import { getCurrentProfile } from "@/lib/auth";
@@ -8,7 +7,7 @@ import { getCurrentProfile } from "@/lib/auth";
 const geist = Geist({
   subsets: ["latin"],
   display: "swap",
-  variable: "--font-sans",
+  variable: "--font-geist",
 });
 
 export const metadata: Metadata = {
@@ -70,6 +69,11 @@ export const metadata: Metadata = {
   },
 };
 
+export const viewport: Viewport = {
+  themeColor: "#0c0c0e",
+  colorScheme: "dark",
+};
+
 export default async function RootLayout({
   children,
 }: Readonly<{
@@ -79,10 +83,8 @@ export default async function RootLayout({
 
   return (
     <html lang="en" data-scroll-behavior="smooth" className={geist.variable}>
-      <body className="minikb-root bg-slate-950 text-white">
-        <div className="min-h-screen text-white">
-          <AppShell profile={profile}>{children}</AppShell>
-        </div>
+      <body className="minikb-root">
+        <AppShell profile={profile}>{children}</AppShell>
       </body>
     </html>
   );

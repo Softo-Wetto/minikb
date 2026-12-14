@@ -1,7 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { Check, Folder, FolderPlus } from "lucide-react";
+import { useId, useMemo, useState } from "react";
 
 type Props = {
   value: string;
@@ -14,6 +13,8 @@ function normalizeFolder(value: string) {
 }
 
 export default function ArticleFolderPicker({ value, folders, onChange }: Props) {
+  const id = useId();
+  const [adding, setAdding] = useState(false);
   const [newFolder, setNewFolder] = useState("");
   const [localFolders, setLocalFolders] = useState<string[]>([]);
 
@@ -36,73 +37,67 @@ export default function ArticleFolderPicker({ value, folders, onChange }: Props)
     setLocalFolders((current) => Array.from(new Set([...current, folder])));
     onChange(folder);
     setNewFolder("");
+    setAdding(false);
   }
 
   return (
-    <div className="space-y-3">
-      <div>
-        <label className="mb-2 flex items-center gap-2 text-sm font-medium text-white">
-          <Folder className="h-4 w-4 text-orange-300" />
-          Folder
-        </label>
-        <select
-          value={selectedFolder}
-          onChange={(event) => onChange(event.target.value)}
-          className="w-full rounded border border-slate-800 bg-slate-900/70 px-3 py-2 text-sm text-white outline-none transition focus:border-orange-500/70"
-        >
-          {options.map((folder) => (
-            <option key={folder} value={folder}>
-              {folder}
-            </option>
-          ))}
-        </select>
+    <div>
+      <div className="mb-1.5 flex items-center justify-between gap-3">
+        <label className="label mb-0" htmlFor={`${id}-folder`}>Folder</label>
+        {!adding && (
+          <button
+            type="button"
+            onClick={() => setAdding(true)}
+            className="text-[13px] text-fg-3 transition-colors hover:text-fg"
+          >
+            New folder
+          </button>
+        )}
       </div>
+      <select
+        id={`${id}-folder`}
+        value={selectedFolder}
+        onChange={(event) => onChange(event.target.value)}
+        className="field"
+      >
+        {options.map((folder) => (
+          <option key={folder} value={folder}>
+            {folder}
+          </option>
+        ))}
+      </select>
 
-      <div className="flex gap-2">
-        <input
-          value={newFolder}
-          onChange={(event) => setNewFolder(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") {
-              event.preventDefault();
-              createFolder();
-            }
-          }}
-          placeholder="New folder name"
-          className="min-w-0 flex-1 rounded border border-slate-800 bg-slate-900/70 px-3 py-2 text-sm text-white outline-none transition placeholder:text-slate-500 focus:border-orange-500/70"
-        />
-        <button
-          type="button"
-          onClick={createFolder}
-          disabled={!normalizeFolder(newFolder)}
-          className="inline-flex h-10 items-center gap-2 rounded border border-orange-500/40 bg-orange-500/10 px-3 text-sm font-semibold text-orange-200 transition hover:bg-orange-500/20 disabled:cursor-not-allowed disabled:border-slate-800 disabled:bg-slate-900/60 disabled:text-slate-600"
-        >
-          <FolderPlus className="h-4 w-4" />
-          Add
-        </button>
-      </div>
-
-      <div className="flex flex-wrap gap-2">
-        {options.slice(0, 8).map((folder) => {
-          const active = folder === selectedFolder;
-
-          return (
-            <button
-              key={folder}
-              type="button"
-              onClick={() => onChange(folder)}
-              className={`inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition ${
-                active
-                  ? "border-orange-500/60 bg-orange-500/15 text-orange-100"
-                  : "border-slate-800 bg-slate-900/50 text-slate-300 hover:border-slate-600 hover:text-white"
-              }`}
-            >
-              {active && <Check className="h-3 w-3" />}
-              {folder}
-            </button>
-          );
-        })}
-      </div>
+      {adding && (
+        <div className="mt-2 flex gap-2">
+          <input
+            autoFocus
+            value={newFolder}
+            aria-label="New folder name"
+            onChange={(event) => setNewFolder(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                createFolder();
+              }
+              if (event.key === "Escape") {
+                event.preventDefault();
+                setAdding(false);
+                setNewFolder("");
+              }
+            }}
+            placeholder="Folder name"
+            className="field field-sm min-w-0 flex-1"
+          />
+          <button
+            type="button"
+            onClick={createFolder}
+            disabled={!normalizeFolder(newFolder)}
+            className="btn btn-secondary btn-sm"
+          >
+            Add
+          </button>
+        </div>
+      )}
     </div>
   );
 }

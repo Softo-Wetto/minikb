@@ -50,12 +50,12 @@ test("keeps article editor folder failures fatal", () => {
 });
 
 test("preserves the app shell during optimized internal navigation", () => {
-  const header = source("../components/app-header.tsx");
+  const palette = source("../components/command-palette.tsx");
   const sidebar = source("../components/app-sidebar.tsx");
 
-  assert.match(header, /useRouter/);
-  assert.doesNotMatch(header, /window\.location\.href = "\/articles"/);
-  assert.doesNotMatch(header, /window\.location\.href = `\/articles\?q=/);
+  assert.match(palette, /useRouter/);
+  assert.match(palette, /runGuardedNavigation\(\(\) => router\.push\(/);
+  assert.doesNotMatch(palette, /window\.location\.href =/);
   assert.match(
     sidebar,
     /const href = companyWorkspaceHref\(clientId, item\.section\);[\s\S]*?<Link\s+key=\{item\.section\}\s+href=\{href\}/,
