@@ -13,7 +13,7 @@ import NewMenu from "@/components/new-menu";
 import QuickCapture from "@/components/quick-capture";
 import RecentViews from "@/components/recent-views";
 import WorkItemBoard from "@/components/work-item-board";
-import { PageHeader, SectionHeading, StatStrip } from "@/components/ui";
+import { DetailList, PageHeader, SectionHeading, StatStrip } from "@/components/ui";
 import { formatRelativeDate } from "@/lib/utils";
 import type { WorkItem } from "@/types/database";
 
@@ -39,8 +39,10 @@ export type AttentionItem = {
 type DashboardOverviewProps = {
   canEdit: boolean;
   stats: { articles: number; drafts: number; clients: number; assets: number; files: number };
-  articleCoverage: number;
-  assetCoverage: number;
+  clientsWithArticles: number;
+  clientsWithAssets: number;
+  library: { folders: number; pinned: number; internal: number; public: number };
+  assetTypes: Array<{ label: string; count: number }>;
   recentItems: RecentItem[];
   attention: AttentionItem[];
   pinned: Array<{ id: string; title: string; category: string }>;
@@ -56,8 +58,10 @@ const kindIcons = {
 export default function DashboardOverview({
   canEdit,
   stats,
-  articleCoverage,
-  assetCoverage,
+  clientsWithArticles,
+  clientsWithAssets,
+  library,
+  assetTypes,
   recentItems,
   attention,
   pinned,
@@ -85,13 +89,13 @@ export default function DashboardOverview({
             label: "Clients",
             value: stats.clients,
             href: "/companies",
-            detail: `${articleCoverage}% have articles`,
+            detail: stats.clients > 0 ? `${clientsWithArticles} of ${stats.clients} have articles` : "None yet",
           },
           {
             label: "Assets",
             value: stats.assets,
             href: "/assets",
-            detail: `${assetCoverage}% of clients covered`,
+            detail: stats.clients > 0 ? `${clientsWithAssets} of ${stats.clients} clients covered` : "None yet",
           },
           { label: "Files", value: stats.files, detail: "Attached to records" },
         ]}
@@ -112,7 +116,7 @@ export default function DashboardOverview({
             {recentItems.length === 0 ? (
               <p className="panel px-4 py-8 text-center text-sm text-fg-3">Nothing here yet.</p>
             ) : (
-              <div className="panel divide-line overflow-hidden">
+              <div className="panel stagger divide-line overflow-hidden">
                 {recentItems.map((item) => {
                   const Icon = kindIcons[item.kind];
                   return (
@@ -151,7 +155,7 @@ export default function DashboardOverview({
                 Every client has articles, every asset has a client, and every article has a summary.
               </div>
             ) : (
-              <div className="panel divide-line overflow-hidden">
+              <div className="panel stagger divide-line overflow-hidden">
                 {attention.slice(0, 8).map((item) => {
                   const Icon = kindIcons[item.kind];
                   return (
@@ -203,6 +207,29 @@ export default function DashboardOverview({
 
           <FavoriteArticles />
           <RecentViews />
+
+          <section>
+            <SectionHeading title="At a glance" />
+            <DetailList
+              items={[
+                { label: "Folders", value: library.folders },
+                { label: "Pinned articles", value: library.pinned },
+                { label: "Internal only", value: library.internal },
+                { label: "Public", value: library.public },
+              ]}
+            />
+            {assetTypes.length > 0 && (
+              <>
+                <p className="mb-2 mt-6 text-[0.8125rem] font-medium text-fg-3">Assets by type</p>
+                <DetailList
+                  items={assetTypes.map((type) => ({
+                    label: type.label,
+                    value: type.count,
+                  }))}
+                />
+              </>
+            )}
+          </section>
         </aside>
       </div>
     </div>

@@ -2,8 +2,10 @@
 
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
+import { useSyncExternalStore } from "react";
 import {
   BookOpenText,
+  Clock3,
   Building2,
   FilePlus2,
   FolderTree,
@@ -26,9 +28,16 @@ import {
   type ClientView,
 } from "@/lib/client-workspace";
 import { getCompanyWebsiteHostname } from "@/lib/company-branding";
+import {
+  readRecentArticles,
+  subscribeToRecentArticles,
+  type RecentArticle,
+} from "@/lib/recent-articles";
 import type { ShellProfile } from "@/components/app-shell";
 
 const LIBRARY_PATHS = ["/articles/favorites", "/articles/folders", "/articles/templates"];
+const RECENT_LIMIT = 4;
+const noRecentArticles: RecentArticle[] = [];
 
 function isWithin(pathname: string, href: string) {
   return pathname === href || pathname.startsWith(`${href}/`);
@@ -81,8 +90,8 @@ export default function AppSidebar({
   return (
     <div className="flex h-full flex-col">
       <div className="flex h-14 shrink-0 items-center justify-between gap-2 px-4">
-        <Link href="/" className="rounded-md" aria-label="MiniKB dashboard">
-          <MiniKbLogo />
+        <Link href="/" className="group rounded-md" aria-label="MiniKB dashboard">
+          <MiniKbLogo markClassName="transition-transform duration-200 group-hover:-rotate-6 group-hover:scale-105" />
         </Link>
         {canEdit && <NewMenu variant="icon" />}
       </div>
@@ -91,9 +100,9 @@ export default function AppSidebar({
         <button
           type="button"
           onClick={onOpenSearch}
-          className="flex h-9 w-full items-center gap-2.5 rounded-lg border border-line bg-field px-2.5 text-left text-sm text-fg-3 transition-colors hover:border-line-2 hover:text-fg-2"
+          className="group flex h-9 w-full items-center gap-2.5 rounded-lg border border-line bg-canvas/60 px-2.5 text-left text-sm text-fg-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.02)] transition-colors hover:border-line-2 hover:bg-surface-2 hover:text-fg-2"
         >
-          <Search className="h-4 w-4 shrink-0" />
+          <Search className="h-4 w-4 shrink-0 transition-colors group-hover:text-fg-2" />
           <span className="flex-1">Search</span>
           <kbd className="kbd">Ctrl K</kbd>
         </button>
@@ -149,6 +158,8 @@ export default function AppSidebar({
           </div>
         </div>
 
+        <RecentSection pathname={pathname} />
+
         {role === "admin" && (
           <div>
             <p className="nav-heading">Workspace</p>
@@ -166,6 +177,35 @@ export default function AppSidebar({
 
       <div className="shrink-0 border-t border-line p-3">
         <UserMenu profile={profile} />
+      </div>
+    </div>
+  );
+}
+
+/** The last few articles opened in this browser, for jumping back quickly. */
+function RecentSection({ pathname }: { pathname: string }) {
+  const items = useSyncExternalStore(subscribeToRecentArticles, readRecentArticles, () => noRecentArticles);
+  if (items.length === 0) return null;
+
+  return (
+    <div>
+      <p className="nav-heading">Recent</p>
+      <div className="space-y-px">
+        {items.slice(0, RECENT_LIMIT).map((item) => {
+          const href = `/articles/${item.id}`;
+          return (
+            <Link
+              key={item.id}
+              href={href}
+              aria-current={pathname === href ? "page" : undefined}
+              className="nav-sub"
+              title={item.title}
+            >
+              <Clock3 className="h-3.5 w-3.5 shrink-0 opacity-70" />
+              <span className="truncate">{item.title}</span>
+            </Link>
+          );
+        })}
       </div>
     </div>
   );

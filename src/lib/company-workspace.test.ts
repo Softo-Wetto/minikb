@@ -6,7 +6,7 @@ import test from "node:test";
 import React from "react";
 import ts from "typescript";
 import * as workspace from "./client-workspace.ts";
-import { PROGRAMMATIC_NAVIGATION_EVENT, runGuardedNavigation } from "../hooks/use-unsaved-changes-guard.ts";
+import { PROGRAMMATIC_NAVIGATION_EVENT } from "./guarded-navigation.ts";
 
 import {
   getCompanyIconSources,
@@ -148,6 +148,10 @@ function hookHarness() {
       }
       return memos.get(index)!.value;
     },
+    // Browser-only stores (recent articles) render their server snapshot here.
+    useSyncExternalStore(_subscribe: unknown, _read: unknown, serverSnapshot: () => unknown) {
+      return serverSnapshot();
+    },
     useEffect(effect: () => (() => void) | void, dependencies: unknown[]) {
       const index = hookIndex++;
       const previous = effects.get(index);
@@ -170,7 +174,6 @@ function hookHarness() {
       }),
     };
     if (id === "@/lib/client-workspace") return workspace;
-    if (id === "@/hooks/use-unsaved-changes-guard") return { runGuardedNavigation };
     if (id === "@/lib/pocketbase/client") return {
       signOut: () => { actions.push("signOut"); },
       getClientRecords: (collection: string, params: URLSearchParams) => new Promise<RequestResult>((resolve, reject) => {

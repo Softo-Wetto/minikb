@@ -116,8 +116,11 @@ export default async function HomePage() {
       })),
   ];
 
-  const coverage = (covered: number) =>
-    companies.length > 0 ? Math.round((covered / companies.length) * 100) : 100;
+  const assetTypeCounts = new Map<string, number>();
+  for (const asset of assets) {
+    const label = assetTypeLabel(asset.asset_type);
+    assetTypeCounts.set(label, (assetTypeCounts.get(label) || 0) + 1);
+  }
 
   return (
     <DashboardOverview
@@ -129,8 +132,17 @@ export default async function HomePage() {
         assets: assets.length,
         files: attachmentCount,
       }}
-      articleCoverage={coverage(companies.length - companiesWithoutArticles.length)}
-      assetCoverage={coverage(companies.length - companiesWithoutAssets.length)}
+      clientsWithArticles={companies.length - companiesWithoutArticles.length}
+      clientsWithAssets={companies.length - companiesWithoutAssets.length}
+      library={{
+        folders: new Set(articles.map((article) => article.category || "General")).size,
+        pinned: articles.filter((article) => article.is_pinned).length,
+        internal: articles.filter((article) => article.is_internal).length,
+        public: articles.filter((article) => !article.is_internal).length,
+      }}
+      assetTypes={Array.from(assetTypeCounts, ([label, count]) => ({ label, count })).sort(
+        (left, right) => right.count - left.count || left.label.localeCompare(right.label),
+      )}
       recentItems={recentItems}
       attention={attention}
       pinned={articles

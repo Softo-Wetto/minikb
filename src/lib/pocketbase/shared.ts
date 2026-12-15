@@ -68,9 +68,13 @@ export async function pbRequest<T>(
 
   if (!response.ok) {
     let message = `PocketBase request failed (${response.status})`;
+    let summary: string | undefined;
+    let data: PocketBaseError["data"];
 
     try {
       const body = await response.json();
+      summary = typeof body.message === "string" ? body.message : undefined;
+      data = body.data && typeof body.data === "object" ? body.data : undefined;
       message = [
         body.message || message,
         body.data ? JSON.stringify(body.data, null, 2) : "",
@@ -83,6 +87,8 @@ export async function pbRequest<T>(
 
     const error = new Error(message) as PocketBaseError;
     error.status = response.status;
+    error.summary = summary;
+    error.data = data && Object.keys(data).length > 0 ? data : undefined;
     throw error;
   }
 

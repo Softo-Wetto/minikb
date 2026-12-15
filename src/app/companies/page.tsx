@@ -80,6 +80,11 @@ export default async function CompaniesPage({
     return matchesQuery && matchesStatus;
   });
 
+  const statusCounts: Record<string, number> = {
+    "needs-docs": companies.filter((company) => !articleCounts.get(company.id)).length,
+    "needs-assets": companies.filter((company) => !assetCounts.get(company.id)).length,
+    "missing-website": companies.filter((company) => !company.website).length,
+  };
   const hasFilters = Boolean(query || status);
   const editor = canEdit(profile.role);
   const now = new Date();
@@ -124,7 +129,7 @@ export default async function CompaniesPage({
         >
           <option value="">All clients</option>
           {Object.entries(STATUS_LABELS).map(([value, label]) => (
-            <option key={value} value={value}>{label}</option>
+            <option key={value} value={value}>{`${label} (${statusCounts[value] ?? 0})`}</option>
           ))}
         </select>
 
@@ -181,7 +186,7 @@ export default async function CompaniesPage({
                   <th scope="col" className="hidden w-32 text-right md:table-cell">Updated</th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody className="stagger">
                 {filteredCompanies.map((company) => {
                   const articleCount = articleCounts.get(company.id) || 0;
                   const assetCount = assetCounts.get(company.id) || 0;

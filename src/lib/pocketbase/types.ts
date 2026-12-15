@@ -164,4 +164,8 @@ export type PocketBaseList<T> = {
 
 export type PocketBaseError = Error & {
   status?: number;
+  /** PocketBase's own message, without the field details appended to `message`. */
+  summary?: string;
+  /** Per-field validation errors, e.g. { title: { code, message } }. */
+  data?: Record<string, { code?: string; message?: string }>;
 };

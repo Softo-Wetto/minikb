@@ -123,7 +123,7 @@ export default async function AssetPage({
         )}
       </header>
 
-      <div className="grid gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1fr)_16rem]">
+      <div className="grid gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1fr)_19rem]">
         <div className="min-w-0 space-y-10">
           <section>
             <h2 className="mb-3 text-base font-semibold text-fg">Details</h2>
@@ -162,32 +162,30 @@ export default async function AssetPage({
               <p className="whitespace-pre-wrap text-[0.9375rem] leading-relaxed text-fg-2">{notes}</p>
             </section>
           )}
-
-          <section id="files">
-            <h2 className="mb-3 flex items-baseline gap-2 text-base font-semibold text-fg">
-              Files
-              {attachments.length > 0 && <span className="text-sm font-normal text-fg-3">{attachments.length}</span>}
-            </h2>
-            <AttachmentManager attachments={attachments} assetId={asset.id} canManage={editor} />
-          </section>
         </div>
 
         <aside className="min-w-0">
-          <DetailList
-            items={[
-              { label: "Type", value: typeLabel },
-              {
-                label: "Client",
-                value: company ? (
-                  <Link href={`/companies/${company.id}`} className="link">{company.name}</Link>
-                ) : (
-                  "None"
-                ),
-              },
-              { label: "Created", value: formatDate(asset.created_at) },
-              { label: "Updated", value: formatDate(asset.updated_at) },
-            ]}
-          />
+          <div className="space-y-9 lg:sticky lg:top-8">
+            <section id="files">
+              <AttachmentManager heading="Files" attachments={attachments} assetId={asset.id} canManage={editor} />
+            </section>
+
+            <DetailList
+              items={[
+                { label: "Type", value: typeLabel },
+                {
+                  label: "Client",
+                  value: company ? (
+                    <Link href={`/companies/${company.id}`} className="text-sky-300 hover:underline">{company.name}</Link>
+                  ) : (
+                    "None"
+                  ),
+                },
+                { label: "Created", value: formatDate(asset.created_at) },
+                { label: "Updated", value: formatDate(asset.updated_at) },
+              ]}
+            />
+          </div>
         </aside>
       </div>
     </div>

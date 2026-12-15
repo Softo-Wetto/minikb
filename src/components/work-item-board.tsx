@@ -8,6 +8,8 @@ import { deleteRecord, updateRecord } from "@/lib/pocketbase/client";
 import { cn } from "@/lib/utils";
 import { isWorkItemOverdue, sortWorkItems } from "@/lib/work-items";
 import type { WorkItem } from "@/types/database";
+import { confirmDialog, toast } from "@/components/feedback";
+import { describeError } from "@/lib/errors";
 
 const kindDetails = {
   task: { label: "Task", tone: "badge" },
@@ -36,17 +38,30 @@ export default function WorkItemBoard({ items }: { items: WorkItem[] }) {
         updated_at: new Date().toISOString(),
       });
       router.refresh();
+    } catch (error) {
+      toast.error("Couldn't update the follow-up", { description: describeError(error) });
     } finally {
       setPendingId(null);
     }
   }
 
   async function remove(item: WorkItem) {
-    if (pendingId || !window.confirm(`Remove "${item.title}"?`)) return;
+    if (pendingId) return;
+    const confirmed = await confirmDialog({
+      title: "Remove this follow-up?",
+      description: item.title,
+      confirmLabel: "Remove",
+      tone: "danger",
+    });
+    if (!confirmed) return;
+
     setPendingId(item.id);
     try {
       await deleteRecord("work_items", item.id);
+      toast.success("Follow-up removed");
       router.refresh();
+    } catch (error) {
+      toast.error("Couldn't remove the follow-up", { description: describeError(error) });
     } finally {
       setPendingId(null);
     }

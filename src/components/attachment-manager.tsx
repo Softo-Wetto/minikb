@@ -15,6 +15,8 @@ import {
 } from "lucide-react";
 import AttachmentUpload from "@/components/attachment-upload";
 import Dropdown from "@/components/dropdown";
+import { confirmDialog, toast } from "@/components/feedback";
+import { describeError } from "@/lib/errors";
 import {
   deleteRecord,
   replaceAttachment,
@@ -39,6 +41,8 @@ type AttachmentManagerProps = {
   articleId?: string;
   assetId?: string;
   canManage?: boolean;
+  /** Renders a heading with a live file count above the list. */
+  heading?: string;
 };
 
 function formatFileSize(bytes?: number | null) {
@@ -81,6 +85,7 @@ export default function AttachmentManager({
   articleId,
   assetId,
   canManage = false,
+  heading,
 }: AttachmentManagerProps) {
   const [items, setItems] = useState(attachments);
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -133,8 +138,9 @@ export default function AttachmentManager({
       };
 
       setItems((current) => mergeReplacedAttachment(current, nextItem));
+      toast.success("File replaced", { description: nextItem.file_name });
     } catch (error) {
-      alert(error instanceof Error ? error.message : "Could not replace file.");
+      toast.error("Couldn't replace the file", { description: describeError(error) });
     } finally {
       replacementTargetRef.current = null;
       setReplacingId(null);
@@ -142,9 +148,12 @@ export default function AttachmentManager({
   }
 
   async function deleteAttachment(file: AttachmentItem) {
-    const confirmed = window.confirm(
-      `Delete "${file.file_name}"? This will remove the file from this record.`,
-    );
+    const confirmed = await confirmDialog({
+      title: `Delete "${file.file_name}"?`,
+      description: "The file is removed for everyone. This can't be undone.",
+      confirmLabel: "Delete file",
+      tone: "danger",
+    });
     if (!confirmed) return;
 
     setDeletingId(file.id);
@@ -152,8 +161,9 @@ export default function AttachmentManager({
     try {
       await deleteRecord("attachments", file.id);
       setItems((current) => current.filter((item) => item.id !== file.id));
+      toast.success("File deleted", { description: file.file_name });
     } catch (error) {
-      alert(error instanceof Error ? error.message : "Could not delete file.");
+      toast.error("Couldn't delete the file", { description: describeError(error) });
     } finally {
       setDeletingId(null);
     }
@@ -161,6 +171,12 @@ export default function AttachmentManager({
 
   return (
     <div className="space-y-3">
+      {heading && (
+        <h2 className="flex items-baseline gap-2 text-base font-semibold text-fg">
+          {heading}
+          {items.length > 0 && <span className="text-sm font-normal tabular-nums text-fg-3">{items.length}</span>}
+        </h2>
+      )}
       <input
         ref={replacementInputRef}
         type="file"
@@ -174,7 +190,7 @@ export default function AttachmentManager({
       )}
 
       {items.length > 0 && (
-        <ul className="divide-line overflow-hidden rounded-lg border border-line">
+        <ul className="stagger divide-line overflow-hidden rounded-lg border border-line">
           {items.map((file) => {
             const url = fileUrl(file);
             const kind = fileKind(file.mime_type, file.file_name);
@@ -187,7 +203,7 @@ export default function AttachmentManager({
                 key={file.id}
                 className="group relative flex items-center gap-3 px-3 py-2.5 transition-colors hover:bg-surface-2"
               >
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-surface-3 text-fg-2">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-surface-3 text-fg-2 transition-colors group-hover:text-fg">
                   {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Icon className="h-4 w-4" />}
                 </span>
 
@@ -221,16 +237,6 @@ export default function AttachmentManager({
                     <>
                       <a
                         href={url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="btn btn-ghost btn-icon btn-sm hidden sm:inline-flex"
-                        aria-label={`Open ${file.file_name}`}
-                        title="Open"
-                      >
-                        <ExternalLink className="h-4 w-4" />
-                      </a>
-                      <a
-                        href={url}
                         download={file.file_name}
                         className="btn btn-ghost btn-icon btn-sm"
                         aria-label={`Download ${file.file_name}`}
@@ -250,6 +256,19 @@ export default function AttachmentManager({
                     >
                       {(close) => (
                         <>
+                          {url && (
+                            <a
+                              href={url}
+                              target="_blank"
+                              rel="noreferrer"
+                              role="menuitem"
+                              className="menu-item"
+                              onClick={() => close()}
+                            >
+                              <ExternalLink />
+                              Open in new tab
+                            </a>
+                          )}
                           <button
                             type="button"
                             role="menuitem"
@@ -291,7 +310,7 @@ export default function AttachmentManager({
         <AttachmentUpload
           articleId={articleId}
           assetId={assetId}
-          onUploaded={() => window.location.reload()}
+          onUploaded={(attachment) => setItems((current) => [attachment, ...current])}
         />
       )}
     </div>

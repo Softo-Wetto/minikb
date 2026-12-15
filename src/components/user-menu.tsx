@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ChevronsUpDown, LogOut, UserRound } from "lucide-react";
-import { runGuardedNavigation } from "@/hooks/use-unsaved-changes-guard";
+import { runGuardedNavigation } from "@/lib/guarded-navigation";
 import { signOut } from "@/lib/pocketbase/client";
 import type { ShellProfile } from "@/components/app-shell";
 
@@ -59,7 +59,7 @@ export default function UserMenu({ profile }: { profile: ShellProfile | null }) 
         onClick={() => setOpenOn(open ? null : pathname)}
         className="flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-surface-2"
       >
-        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-surface-3 text-[0.8125rem] font-semibold text-fg">
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-orange-400/90 to-orange-700 text-[0.8125rem] font-semibold text-white shadow-sm shadow-black/40 ring-1 ring-inset ring-white/15">
           {initials(name)}
         </span>
         <span className="min-w-0 flex-1">

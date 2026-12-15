@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { CheckCircle2 } from "lucide-react";
 import {
   createRecord,
   getCurrentAuth,
@@ -9,6 +8,8 @@ import {
 } from "@/lib/pocketbase/client";
 import type { AdminSettingState } from "@/lib/admin-settings";
 import type { AppSetting, Json, RawPocketBaseRecord } from "@/types/database";
+import { toast } from "@/components/feedback";
+import { describeError } from "@/lib/errors";
 
 type Props = {
   settings: AdminSettingState[];
@@ -26,11 +27,9 @@ function booleanValue(value: Json | undefined, fallback = false) {
 export default function AdminSettingsForm({ settings, folders }: Props) {
   const [items, setItems] = useState(settings);
   const [savingKey, setSavingKey] = useState<string | null>(null);
-  const [message, setMessage] = useState("");
 
   async function saveSetting(setting: AdminSettingState, value: Json) {
     setSavingKey(setting.key);
-    setMessage("");
 
     try {
       const auth = getCurrentAuth();
@@ -64,9 +63,9 @@ export default function AdminSettingsForm({ settings, folders }: Props) {
         created_at: new Date().toISOString(),
       });
 
-      setMessage(`${setting.label} saved.`);
+      toast.success(`${setting.label} saved`);
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Unable to save setting.");
+      toast.error(`Couldn't save ${setting.label.toLowerCase()}`, { description: describeError(error) });
     } finally {
       setSavingKey(null);
     }
@@ -139,15 +138,6 @@ export default function AdminSettingsForm({ settings, folders }: Props) {
           );
         })}
       </div>
-
-      <p role="status" className="mt-3 flex min-h-5 items-center gap-2 text-[13px] text-fg-2">
-        {message && (
-          <>
-            <CheckCircle2 className="h-4 w-4 text-emerald-300" />
-            {message}
-          </>
-        )}
-      </p>
     </div>
   );
 }

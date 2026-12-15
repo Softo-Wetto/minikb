@@ -2,7 +2,9 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { AlertCircle, Eye, EyeOff, Loader2 } from "lucide-react";
+import { Eye, EyeOff, Loader2 } from "lucide-react";
+import { Notice } from "@/components/ui";
+import { describeError } from "@/lib/errors";
 import { signInWithPassword } from "@/lib/pocketbase/client";
 
 export default function LoginForm() {
@@ -11,6 +13,7 @@ export default function LoginForm() {
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
+  const [attempt, setAttempt] = useState(0);
   const [showPassword, setShowPassword] = useState(false);
 
   async function handleSubmit(e: React.FormEvent) {
@@ -23,7 +26,14 @@ export default function LoginForm() {
       router.replace("/");
       router.refresh();
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Unable to log in.");
+      const status = (error as { status?: number }).status;
+      // PocketBase answers a wrong email or password with 400 "Failed to authenticate."
+      setMessage(
+        status === 400
+          ? "That email and password don't match an account. Check them and try again."
+          : describeError(error, "Couldn't sign you in. Try again."),
+      );
+      setAttempt((value) => value + 1);
       setLoading(false);
     }
   }
@@ -69,10 +79,9 @@ export default function LoginForm() {
       </div>
 
       {message && (
-        <p role="alert" className="flex items-start gap-2 text-sm text-red-300">
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+        <Notice key={attempt} tone="error" title="Couldn't sign you in" className="animate-shake">
           {message}
-        </p>
+        </Notice>
       )}
 
       <button type="submit" disabled={loading} className="btn btn-primary btn-lg w-full">

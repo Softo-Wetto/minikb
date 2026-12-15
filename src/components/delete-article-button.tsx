@@ -8,6 +8,8 @@ import {
   getClientRecords,
 } from "@/lib/pocketbase/client";
 import type { Attachment, RawPocketBaseRecord } from "@/types/database";
+import { confirmDialog, toast } from "@/components/feedback";
+import { describeError } from "@/lib/errors";
 
 type Props = {
   articleId: string;
@@ -32,9 +34,12 @@ export default function DeleteArticleButton({
   const [deleting, setDeleting] = useState(false);
 
   async function deleteArticle() {
-    const confirmed = window.confirm(
-      `Delete "${articleTitle}"?\n\nThis permanently removes the article and its attached files.`
-    );
+    const confirmed = await confirmDialog({
+      title: `Delete "${articleTitle}"?`,
+      description: "This permanently removes the article and its attached files. It can't be undone.",
+      confirmLabel: "Delete article",
+      tone: "danger",
+    });
     if (!confirmed) return;
 
     setDeleting(true);
@@ -54,12 +59,13 @@ export default function DeleteArticleButton({
         attachments.items.map((attachment) => deleteRecord("attachments", attachment.id))
       );
       await deleteRecord("articles", articleId);
+      toast.success("Article deleted", { description: articleTitle });
 
       router.push(companyId ? `/articles?companyId=${encodeURIComponent(companyId)}` : "/articles");
       router.refresh();
     } catch (error) {
       console.error("Delete article error:", error);
-      alert(error instanceof Error ? error.message : "Unable to delete article.");
+      toast.error("Couldn't delete the article", { description: describeError(error) });
       setDeleting(false);
     }
   }

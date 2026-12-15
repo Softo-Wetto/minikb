@@ -23,6 +23,8 @@ import {
   type ArticleFormFields,
 } from "@/lib/article-editing";
 import type { Article, ArticleTemplate, RawPocketBaseRecord } from "@/types/database";
+import { toast } from "@/components/feedback";
+import { describeError } from "@/lib/errors";
 
 type ArticleLinkOption = {
   id: string;
@@ -175,9 +177,10 @@ export default function NewArticleForm({
       const data = await createRecord<RawPocketBaseRecord & Pick<Article, "id">>("articles", payload);
       clearRecovery();
       allowNextNavigation();
+      toast.success(draft ? "Draft saved" : "Article published");
       router.push(`/articles/${data.id}`);
     } catch (error) {
-      alert(error instanceof Error ? error.message : "Unable to create article.");
+      toast.error("Couldn't create the article", { description: describeError(error) });
       setSavingMode(null);
     }
   }

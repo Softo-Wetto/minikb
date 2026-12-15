@@ -128,7 +128,7 @@ export default function FavoriteArticlesPage() {
               />
             </div>
           ) : (
-            <div className="panel divide-line overflow-hidden">
+            <div className="panel stagger divide-line overflow-hidden">
               {visibleItems.map((item) => (
                 <div key={item.id} className="group relative flex items-center gap-3 px-4 py-3 hover:bg-surface-2">
                   <Star className="h-4 w-4 shrink-0 fill-orange-300/80 text-orange-300" />

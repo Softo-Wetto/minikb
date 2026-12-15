@@ -130,7 +130,7 @@ export default async function ArticlePage({
   const editor = canEdit(profile.role);
 
   return (
-    <div className="mx-auto w-full max-w-[72rem]">
+    <div className="mx-auto w-full max-w-[76rem]">
       <nav aria-label="Breadcrumb" className="print-hidden mb-6 flex flex-wrap items-center gap-1 text-sm text-fg-3">
         {company ? (
           <>
@@ -149,79 +149,125 @@ export default async function ArticlePage({
         )}
       </nav>
 
-      <div className="grid gap-12 xl:grid-cols-[minmax(0,1fr)_15rem]">
-        <article className="min-w-0 max-w-[46rem]">
-          <header>
-            {(article.is_draft || article.is_pinned) && (
-              <div className="mb-3 flex flex-wrap gap-2">
-                {article.is_draft && <span className="badge badge-sky">Draft</span>}
-                {article.is_pinned && (
-                  <span className="badge badge-orange">
-                    <Pin />
-                    Pinned
-                  </span>
-                )}
-              </div>
-            )}
-
-            <h1 className="text-[2rem] font-semibold leading-[1.2] tracking-[-0.02em] text-fg sm:text-[2.25rem]">
-              {article.title}
-            </h1>
-
-            {article.summary && (
-              <p className="mt-3 text-lg leading-relaxed text-fg-2">{article.summary}</p>
-            )}
-
-            <div className="mt-4 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-sm text-fg-3">
-              <span>Updated {formatDate(article.updated_at || article.created_at)}</span>
-              <span aria-hidden="true">·</span>
-              <span>{estimateReadTime(article.content)}</span>
-              {article.is_internal && (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span className="inline-flex items-center gap-1">
-                    <LockKeyhole className="h-3.5 w-3.5" />
-                    Internal
-                  </span>
-                </>
-              )}
-              {article.tags && article.tags.length > 0 && (
-                <>
-                  <span aria-hidden="true">·</span>
-                  {article.tags.map((tag) => (
-                    <Link
-                      key={tag}
-                      href={buildArticlesHref({}, { tag })}
-                      className="text-fg-2 hover:text-accent-fg"
-                    >
-                      #{tag}
-                    </Link>
-                  ))}
-                </>
+      {/*
+        Wide screens: article on the left, a pinned column on the right with the
+        files first. Narrower screens: one column, with the files straight after
+        the header so they're never at the bottom of a long article. The aside
+        uses display: contents below xl so its parts can be ordered in between.
+      */}
+      <div className="grid gap-x-12 xl:grid-cols-[minmax(0,1fr)_19rem] xl:grid-rows-[auto_1fr]">
+        <header className="order-1 min-w-0 max-w-[46rem] xl:order-none xl:col-start-1 xl:row-start-1">
+          {(article.is_draft || article.is_pinned) && (
+            <div className="mb-3 flex flex-wrap gap-2">
+              {article.is_draft && <span className="badge badge-sky">Draft</span>}
+              {article.is_pinned && (
+                <span className="badge badge-orange">
+                  <Pin />
+                  Pinned
+                </span>
               )}
             </div>
+          )}
 
-            <div className="mt-5">
-              <ArticleUtilities
+          <h1 className="text-[2rem] font-semibold leading-[1.2] tracking-[-0.02em] text-fg sm:text-[2.25rem]">
+            {article.title}
+          </h1>
+
+          {article.summary && (
+            <p className="mt-3 text-lg leading-relaxed text-fg-2">{article.summary}</p>
+          )}
+
+          <div className="mt-4 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-sm text-fg-3">
+            <span>Updated {formatDate(article.updated_at || article.created_at)}</span>
+            <span aria-hidden="true">·</span>
+            <span>{estimateReadTime(article.content)}</span>
+            {article.is_internal && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="inline-flex items-center gap-1">
+                  <LockKeyhole className="h-3.5 w-3.5" />
+                  Internal
+                </span>
+              </>
+            )}
+            {article.tags && article.tags.length > 0 && (
+              <>
+                <span aria-hidden="true">·</span>
+                {article.tags.map((tag) => (
+                  <Link
+                    key={tag}
+                    href={buildArticlesHref({}, { tag })}
+                    className="text-fg-2 transition-colors hover:text-accent-fg"
+                  >
+                    #{tag}
+                  </Link>
+                ))}
+              </>
+            )}
+          </div>
+
+          <div className="mt-5">
+            <ArticleUtilities
+              articleId={article.id}
+              title={article.title}
+              category={article.category}
+              companyId={article.company_id}
+              editHref={editor ? `/articles/${article.id}/edit` : undefined}
+              moreActions={
+                editor ? (
+                  <DeleteArticleButton
+                    articleId={article.id}
+                    articleTitle={article.title}
+                    companyId={article.company_id}
+                    className="menu-item menu-item-danger"
+                  />
+                ) : undefined
+              }
+            />
+          </div>
+        </header>
+
+        <aside className="print-hidden contents xl:col-start-2 xl:row-span-2 xl:row-start-1 xl:block xl:min-w-0">
+          <div className="contents xl:sticky xl:top-8 xl:block xl:max-h-[calc(100dvh-4rem)] xl:space-y-9 xl:overflow-y-auto xl:pb-4">
+            <section id="files" className="order-2 mt-8 min-w-0 xl:order-none xl:mt-0">
+              <AttachmentManager
+                heading="Files"
+                attachments={attachments}
                 articleId={article.id}
-                title={article.title}
-                category={article.category}
-                companyId={article.company_id}
-                editHref={editor ? `/articles/${article.id}/edit` : undefined}
-                moreActions={
-                  editor ? (
-                    <DeleteArticleButton
-                      articleId={article.id}
-                      articleTitle={article.title}
-                      companyId={article.company_id}
-                      className="menu-item menu-item-danger"
-                    />
-                  ) : undefined
-                }
+                canManage={editor}
               />
-            </div>
-          </header>
+            </section>
 
+            <div className="order-4 mt-14 min-w-0 space-y-8 border-t border-line pt-8 xl:order-none xl:mt-0 xl:border-0 xl:pt-0">
+              <div className="hidden xl:block">
+                <ArticleOutline articleId={article.id} />
+              </div>
+
+              <DetailList
+                items={[
+                  { label: "Folder", value: folder },
+                  {
+                    label: "Knowledge base",
+                    value: company ? (
+                      <Link href={companyWorkspaceHref(company.id, "overview")} className="text-sky-300 hover:underline">
+                        {company.name}
+                      </Link>
+                    ) : "Central",
+                  },
+                  { label: "Status", value: article.is_draft ? "Draft" : "Published" },
+                  { label: "Visibility", value: article.is_internal ? "Internal" : "Public" },
+                  { label: "Created", value: formatDate(article.created_at) },
+                ]}
+              />
+
+              <RelatedList title="Links to" items={linkedArticles} />
+              <RelatedList title="Linked from" items={backlinkArticles} />
+              <RelatedList title={`More in ${folder}`} items={folderArticles} />
+            </div>
+          </div>
+        </aside>
+
+        <div className="order-3 min-w-0 max-w-[46rem] xl:order-none xl:col-start-1 xl:row-start-2">
           <hr className="my-8 border-line" />
 
           {article.content && article.content !== "<p></p>" ? (
@@ -232,48 +278,7 @@ export default async function ArticlePage({
           ) : (
             <p className="text-fg-3">This article has no content yet.</p>
           )}
-
-          <section id="files" className="print-hidden mt-14 border-t border-line pt-8">
-            <h2 className="mb-4 flex items-baseline gap-2 text-base font-semibold text-fg">
-              Files
-              {attachments.length > 0 && <span className="text-sm font-normal text-fg-3">{attachments.length}</span>}
-            </h2>
-            <AttachmentManager
-              attachments={attachments}
-              articleId={article.id}
-              canManage={editor}
-            />
-          </section>
-        </article>
-
-        <aside className="print-hidden min-w-0">
-          <div className="space-y-8 xl:sticky xl:top-8">
-            <div className="hidden xl:block">
-              <ArticleOutline articleId={article.id} />
-            </div>
-
-            <DetailList
-              items={[
-                { label: "Folder", value: folder },
-                {
-                  label: "Knowledge base",
-                  value: company ? (
-                    <Link href={companyWorkspaceHref(company.id, "overview")} className="text-sky-300 hover:underline">
-                      {company.name}
-                    </Link>
-                  ) : "Central",
-                },
-                { label: "Status", value: article.is_draft ? "Draft" : "Published" },
-                { label: "Visibility", value: article.is_internal ? "Internal" : "Public" },
-                { label: "Created", value: formatDate(article.created_at) },
-              ]}
-            />
-
-            <RelatedList title="Links to" items={linkedArticles} />
-            <RelatedList title="Linked from" items={backlinkArticles} />
-            <RelatedList title={`More in ${folder}`} items={folderArticles} />
-          </div>
-        </aside>
+        </div>
       </div>
     </div>
   );

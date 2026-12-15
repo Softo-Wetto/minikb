@@ -2,11 +2,13 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Menu, Search } from "lucide-react";
 import AppSidebar from "@/components/app-sidebar";
 import CommandPalette from "@/components/command-palette";
+import FeedbackHost from "@/components/feedback";
 import MiniKbLogo from "@/components/minikb-logo";
+import NavigationProgress from "@/components/navigation-progress";
 import NewMenu from "@/components/new-menu";
 import { useClientContext } from "@/hooks/use-client-context";
 
@@ -42,6 +44,27 @@ export default function AppShell({
   const drawerOpen = drawerOpenOn === pathname;
   const isAuthPage = pathname.startsWith("/login");
   const canEdit = profile?.role === "admin" || profile?.role === "editor";
+  const mainRef = useRef<HTMLElement>(null);
+  const firstPathRef = useRef(pathname);
+
+  // Fade the new page in on navigation. Opacity plus a short rise, started
+  // before paint so the old page never flashes; search-param changes (filters)
+  // keep the same path and are left alone.
+  useLayoutEffect(() => {
+    const main = mainRef.current;
+    if (!main || firstPathRef.current === pathname) return;
+    firstPathRef.current = "";
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+    const animation = main.animate(
+      [
+        { opacity: 0, transform: "translateY(6px)" },
+        { opacity: 1, transform: "none" },
+      ],
+      { duration: 240, easing: "cubic-bezier(0.2, 0.7, 0.2, 1)" },
+    );
+    return () => animation.cancel();
+  }, [pathname]);
 
   useEffect(() => {
     if (isAuthPage) return;
@@ -75,7 +98,12 @@ export default function AppShell({
   }, [drawerOpen]);
 
   if (isAuthPage) {
-    return <main className="min-h-dvh">{children}</main>;
+    return (
+      <>
+        <main className="min-h-dvh">{children}</main>
+        <FeedbackHost />
+      </>
+    );
   }
 
   function openSearch() {
@@ -87,6 +115,10 @@ export default function AppShell({
 
   return (
     <div className="min-h-dvh">
+      <Suspense fallback={null}>
+        <NavigationProgress />
+      </Suspense>
+
       <aside className="minikb-sidebar fixed inset-y-0 left-0 z-30 hidden border-r border-line bg-surface lg:block">
         {sidebar}
       </aside>
@@ -124,7 +156,7 @@ export default function AppShell({
           </div>
         </header>
 
-        <main className="minikb-main flex-1 px-4 pb-16 pt-6 sm:px-6 lg:px-10 lg:pt-9">{children}</main>
+        <main ref={mainRef} className="minikb-main flex-1 px-4 pb-16 pt-6 sm:px-6 lg:px-10 lg:pt-9">{children}</main>
       </div>
 
       <CommandPalette
@@ -132,6 +164,7 @@ export default function AppShell({
         onClose={() => setPaletteOpen(false)}
         role={profile?.role ?? "viewer"}
       />
+      <FeedbackHost />
     </div>
   );
 }

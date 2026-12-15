@@ -5,6 +5,8 @@ import { LoaderCircle } from "lucide-react";
 import Modal from "@/components/modal";
 import type { ArticleFormFields } from "@/lib/article-editing";
 import { createRecord, getCurrentAuth } from "@/lib/pocketbase/client";
+import { toast } from "@/components/feedback";
+import { describeError } from "@/lib/errors";
 
 export default function SaveArticleTemplateButton({
   fields,
@@ -17,7 +19,6 @@ export default function SaveArticleTemplateButton({
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
 
   async function saveTemplate(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -45,13 +46,12 @@ export default function SaveArticleTemplateButton({
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
       });
+      toast.success("Template saved", { description: name.trim() });
       setOpen(false);
       setName("");
       setDescription("");
-      setSaved(true);
-      window.setTimeout(() => setSaved(false), 2000);
     } catch (error) {
-      alert(error instanceof Error ? error.message : "Unable to save template.");
+      toast.error("Couldn't save the template", { description: describeError(error) });
     } finally {
       setSaving(false);
     }
@@ -64,7 +64,7 @@ export default function SaveArticleTemplateButton({
         onClick={() => setOpen(true)}
         className={className ?? "text-[13px] text-fg-3 transition-colors hover:text-fg"}
       >
-        {saved ? "Template saved" : "Save as template"}
+        Save as template
       </button>
 
       {open && (

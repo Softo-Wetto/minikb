@@ -25,7 +25,7 @@ export default function Modal({
   onClose: () => void;
   title: ReactNode;
   description?: ReactNode;
-  children: ReactNode;
+  children?: ReactNode;
   footer?: ReactNode;
   size?: "sm" | "md" | "lg";
   as?: "div" | "form";
@@ -45,7 +45,8 @@ export default function Modal({
 
     const previous = document.activeElement as HTMLElement | null;
     const panel = formRef.current ?? divRef.current;
-    const firstField = panel?.querySelector<HTMLElement>("[autofocus], input, textarea, select");
+    // data-autofocus picks a button; otherwise the first field gets focus.
+    const firstField = panel?.querySelector<HTMLElement>("[data-autofocus], [autofocus], input, textarea, select");
     (firstField ?? panel)?.focus({ preventScroll: true });
 
     function onKeyDown(event: KeyboardEvent) {
@@ -99,8 +100,10 @@ export default function Modal({
           <X className="h-4 w-4" />
         </button>
       </div>
-      <div className="px-5 py-3">{children}</div>
-      {footer && <div className="flex flex-wrap justify-end gap-2 px-5 pb-5 pt-2">{footer}</div>}
+      {children != null && <div className="px-5 py-3">{children}</div>}
+      {footer && (
+        <div className={cn("flex flex-wrap justify-end gap-2 px-5 pb-5", children != null ? "pt-2" : "pt-4")}>{footer}</div>
+      )}
     </>
   );
 

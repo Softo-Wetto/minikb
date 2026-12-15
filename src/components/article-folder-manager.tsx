@@ -19,6 +19,8 @@ import {
 } from "@/lib/pocketbase/client";
 import type { ArticleFolderOption } from "@/lib/article-folders";
 import type { ArticleFolder, RawPocketBaseRecord } from "@/types/database";
+import { toast } from "@/components/feedback";
+import { describeError } from "@/lib/errors";
 
 type ArticleRow = RawPocketBaseRecord & {
   category: string | null;
@@ -42,7 +44,6 @@ export default function ArticleFolderManager({
   const [editing, setEditing] = useState<string | null>(null);
   const [editingName, setEditingName] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
-  const [message, setMessage] = useState("");
   const [deleting, setDeleting] = useState<ArticleFolderOption | null>(null);
   const [moveTo, setMoveTo] = useState("General");
 
@@ -73,7 +74,6 @@ export default function ArticleFolderManager({
 
   async function updateFolderOrder(nextFolders: ArticleFolderOption[]) {
     setBusy("order");
-    setMessage("");
 
     try {
       for (const [index, folder] of nextFolders.entries()) {
@@ -91,9 +91,8 @@ export default function ArticleFolderManager({
           managed: true,
         })),
       );
-      setMessage("Folder order saved.");
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Unable to update folder order.");
+      toast.error("Couldn't save the folder order", { description: describeError(error) });
     } finally {
       setBusy(null);
     }
@@ -113,12 +112,11 @@ export default function ArticleFolderManager({
     const name = normalizeFolder(newFolder);
     if (!name) return;
     if (folderNames.some((folder) => folder.toLowerCase() === name.toLowerCase())) {
-      setMessage("That folder already exists.");
+      toast.error("That folder already exists");
       return;
     }
 
     setBusy("create");
-    setMessage("");
 
     try {
       const auth = getCurrentAuth();
@@ -142,9 +140,9 @@ export default function ArticleFolderManager({
         },
       ]);
       setNewFolder("");
-      setMessage(`Created ${name}.`);
+      toast.success(`Folder "${name}" created`);
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Unable to create folder.");
+      toast.error("Couldn't create the folder", { description: describeError(error) });
     } finally {
       setBusy(null);
     }
@@ -182,12 +180,11 @@ export default function ArticleFolderManager({
     }
 
     if (folderNames.some((name) => name.toLowerCase() === nextName.toLowerCase())) {
-      setMessage("That folder already exists.");
+      toast.error("That folder already exists");
       return;
     }
 
     setBusy(folder.name);
-    setMessage("");
 
     try {
       const index = folders.findIndex((item) => item.name === folder.name);
@@ -215,9 +212,9 @@ export default function ArticleFolderManager({
         ),
       );
       setEditing(null);
-      setMessage(`Renamed ${folder.name} to ${nextName}.`);
+      toast.success(`Renamed to "${nextName}"`, { description: `Articles in "${folder.name}" moved with it.` });
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Unable to rename folder.");
+      toast.error("Couldn't rename the folder", { description: describeError(error) });
     } finally {
       setBusy(null);
     }
@@ -225,7 +222,7 @@ export default function ArticleFolderManager({
 
   function startDelete(folder: ArticleFolderOption) {
     if (folder.name === "General") {
-      setMessage("General cannot be deleted.");
+      toast.info("General can't be deleted", { description: "It's where articles without a folder live." });
       return;
     }
 
@@ -238,7 +235,6 @@ export default function ArticleFolderManager({
     if (!replacementName || replacementName === folder.name) return;
 
     setBusy(folder.name);
-    setMessage("");
 
     try {
       const articles = await getArticlesInFolder(folder.name);
@@ -278,9 +274,9 @@ export default function ArticleFolderManager({
       });
 
       setDeleting(null);
-      setMessage(`Deleted ${folder.name}.`);
+      toast.success(`Folder "${folder.name}" deleted`);
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Unable to delete folder.");
+      toast.error("Couldn't delete the folder", { description: describeError(error) });
     } finally {
       setBusy(null);
     }
@@ -313,11 +309,8 @@ export default function ArticleFolderManager({
         </button>
       </form>
 
-      {message && (
-        <p role="status" className="mb-4 text-sm text-fg-2">{message}</p>
-      )}
 
-      <div className="panel divide-line overflow-hidden">
+      <div className="panel stagger divide-line overflow-hidden">
         {folders.map((folder, index) => {
           const isEditing = editing === folder.name;
           const isBusy = busy === folder.name || busy === "order";

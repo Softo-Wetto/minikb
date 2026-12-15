@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { ComponentType, CSSProperties, ReactNode } from "react";
-import { ChevronLeft } from "lucide-react";
+import { AlertCircle, AlertTriangle, CheckCircle2, ChevronLeft, Info } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 type IconType = ComponentType<{ className?: string }>;
@@ -177,27 +177,52 @@ export function DetailList({
   );
 }
 
+const noticeIcons = {
+  neutral: Info,
+  error: AlertCircle,
+  warning: AlertTriangle,
+  success: CheckCircle2,
+};
+
+/** Inline message with an icon: errors, warnings and confirmations in context. */
 export function Notice({
   tone = "neutral",
+  title,
   children,
   className,
 }: {
-  tone?: "neutral" | "error" | "success";
-  children: ReactNode;
+  tone?: "neutral" | "error" | "warning" | "success";
+  title?: ReactNode;
+  children?: ReactNode;
   className?: string;
 }) {
+  const Icon = noticeIcons[tone];
+
   return (
     <div
       role={tone === "error" ? "alert" : "status"}
       className={cn(
-        "rounded-lg border px-4 py-3 text-sm",
-        tone === "error" && "border-red-500/30 bg-red-500/10 text-red-200",
-        tone === "success" && "border-emerald-500/25 bg-emerald-500/10 text-emerald-200",
+        "animate-fade-up flex items-start gap-2.5 rounded-lg border px-3.5 py-3 text-sm leading-relaxed",
+        tone === "error" && "border-red-500/30 bg-red-500/10 text-red-100",
+        tone === "warning" && "border-amber-500/30 bg-amber-500/10 text-amber-100",
+        tone === "success" && "border-emerald-500/25 bg-emerald-500/10 text-emerald-100",
         tone === "neutral" && "border-line bg-surface text-fg-2",
         className,
       )}
     >
-      {children}
+      <Icon
+        className={cn(
+          "mt-0.5 h-4 w-4 shrink-0",
+          tone === "error" && "text-red-400",
+          tone === "warning" && "text-amber-400",
+          tone === "success" && "text-emerald-400",
+          tone === "neutral" && "text-fg-3",
+        )}
+      />
+      <div className="min-w-0">
+        {title && <p className="font-medium">{title}</p>}
+        {children}
+      </div>
     </div>
   );
 }

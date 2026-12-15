@@ -6,6 +6,8 @@ import { CalendarDays, CheckSquare2, Lightbulb, LoaderCircle, NotebookPen } from
 import { createRecord, getCurrentAuth } from "@/lib/pocketbase/client";
 import { cn } from "@/lib/utils";
 import type { WorkItemKind } from "@/types/database";
+import { Notice } from "@/components/ui";
+import { describeError } from "@/lib/errors";
 
 const captureKinds: Array<{
   value: WorkItemKind;
@@ -53,7 +55,7 @@ export default function QuickCapture() {
       setIsExpanded(false);
       router.refresh();
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Unable to save this item.");
+      setError(describeError(caught, "Couldn't save this item."));
     } finally {
       setIsSaving(false);
     }
@@ -138,7 +140,7 @@ export default function QuickCapture() {
         </div>
       </div>
 
-      {error && <p className="mt-2 text-[0.8125rem] text-red-300">{error}</p>}
+      {error && <Notice tone="error" className="mt-2">{error}</Notice>}
     </form>
   );
 }

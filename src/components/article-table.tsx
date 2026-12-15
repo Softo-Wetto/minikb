@@ -100,7 +100,7 @@ export default function ArticleTable({
             </tr>
           </thead>
 
-          <tbody>
+          <tbody className="stagger">
             {articles.map((article) => {
               const clientName = showClient && article.company_id
                 ? companyNames[article.company_id] || "Client"

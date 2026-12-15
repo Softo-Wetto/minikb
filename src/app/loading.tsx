@@ -1,6 +1,13 @@
 export default function Loading() {
   return (
-    <div role="status" aria-live="polite" aria-label="Loading page" className="page motion-safe:animate-pulse">
+    <div
+      role="status"
+      aria-live="polite"
+      aria-label="Loading page"
+      className="page animate-fade-in"
+      // Fades in after a short pause, so quick page loads never flash a skeleton.
+      style={{ animationDelay: "150ms", animationDuration: "240ms" }}
+    >
       <div className="skeleton mb-2 h-8 w-56" />
       <div className="skeleton mb-8 h-4 w-80 max-w-full" />
       <div className="panel overflow-hidden">

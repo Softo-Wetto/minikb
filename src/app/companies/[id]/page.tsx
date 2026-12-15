@@ -117,7 +117,7 @@ function Pagination({
 
 function ArticleRows({ articles, now }: { articles: Article[]; now: Date }) {
   return (
-    <div className="divide-line">
+    <div className="stagger divide-line">
       {articles.map((article) => (
         <Link key={article.id} href={`/articles/${article.id}`} className="row-link group">
           <FileText className="h-4 w-4 shrink-0 text-fg-3" />
@@ -146,7 +146,7 @@ function ArticleRows({ articles, now }: { articles: Article[]; now: Date }) {
 
 function AssetRows({ assets, now }: { assets: Asset[]; now: Date }) {
   return (
-    <div className="divide-line">
+    <div className="stagger divide-line">
       {assets.map((asset) => (
         <Link key={asset.id} href={`/assets/${asset.id}`} className="row-link group">
           <Server className="h-4 w-4 shrink-0 text-fg-3" />

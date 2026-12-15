@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Check, Link2, MoreHorizontal, Pencil, Printer, Star } from "lucide-react";
 import Dropdown from "@/components/dropdown";
+import { toast } from "@/components/feedback";
 import type { FavoriteArticle } from "@/lib/article-favorites";
 import {
   readFavoriteArticles,
@@ -32,6 +33,8 @@ export default function ArticleUtilities({
 }) {
   const [copied, setCopied] = useState(false);
   const [progress, setProgress] = useState(0);
+  // Bumped on each click so the star only pops when it's toggled, not on load.
+  const [starPops, setStarPops] = useState(0);
   const isCentralArticle = !companyId;
   const favoriteArticles = useSyncExternalStore(
     subscribeToFavoriteArticles,
@@ -61,6 +64,9 @@ export default function ArticleUtilities({
       title,
       category: category || "General",
     });
+    setStarPops((value) => value + 1);
+    if (isFavorite) toast.info("Removed from favorites");
+    else toast.success("Added to favorites");
   }
 
   async function copyLink() {
@@ -90,7 +96,10 @@ export default function ArticleUtilities({
             aria-pressed={isFavorite}
             className="btn btn-ghost btn-sm"
           >
-            <Star className={isFavorite ? "fill-orange-300 text-orange-300" : undefined} />
+            <Star
+              key={starPops}
+              className={isFavorite ? `fill-orange-300 text-orange-300 ${starPops > 0 ? "animate-star-pop" : ""}` : undefined}
+            />
             {isFavorite ? "Favorited" : "Favorite"}
           </button>
         ) : null}

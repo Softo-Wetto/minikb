@@ -3,7 +3,9 @@
 import { useState } from "react";
 import Link from "next/link";
 import { LayoutTemplate, Pencil, Trash2 } from "lucide-react";
+import { confirmDialog, toast } from "@/components/feedback";
 import { EmptyState } from "@/components/ui";
+import { describeError } from "@/lib/errors";
 import { deleteRecord, updateRecord } from "@/lib/pocketbase/client";
 import type { ArticleTemplate } from "@/types/database";
 
@@ -36,22 +38,30 @@ export default function ArticleTemplateManager({
       });
       setItems((current) => current.map((item) => (item.id === template.id ? updated : item)));
       setEditingId(null);
+      toast.success("Template updated");
     } catch (error) {
-      alert(error instanceof Error ? error.message : "Unable to update template.");
+      toast.error("Couldn't update the template", { description: describeError(error) });
     } finally {
       setSavingId(null);
     }
   }
 
   async function removeTemplate(template: ArticleTemplate) {
-    if (!window.confirm(`Delete the "${template.name}" template? This cannot be undone.`)) return;
+    const confirmed = await confirmDialog({
+      title: `Delete "${template.name}"?`,
+      description: "Articles already made from it stay as they are. This can't be undone.",
+      confirmLabel: "Delete template",
+      tone: "danger",
+    });
+    if (!confirmed) return;
 
     setSavingId(template.id);
     try {
       await deleteRecord("article_templates", template.id);
       setItems((current) => current.filter((item) => item.id !== template.id));
+      toast.success("Template deleted");
     } catch (error) {
-      alert(error instanceof Error ? error.message : "Unable to delete template.");
+      toast.error("Couldn't delete the template", { description: describeError(error) });
     } finally {
       setSavingId(null);
     }
@@ -71,7 +81,7 @@ export default function ArticleTemplateManager({
   }
 
   return (
-    <div className="panel divide-line overflow-hidden">
+    <div className="panel stagger divide-line overflow-hidden">
       {items.map((template) => {
         const isEditing = editingId === template.id;
         const isSaving = savingId === template.id;
@@ -122,7 +132,10 @@ export default function ArticleTemplateManager({
           <div key={template.id} className="group flex items-center gap-3 px-4 py-3">
             <LayoutTemplate className="h-4 w-4 shrink-0 text-fg-3" />
             <div className="min-w-0 flex-1">
-              <p className="truncate text-[0.9375rem] font-medium text-fg">{template.name}</p>
+              <p className="flex min-w-0 items-center gap-2">
+                <span className="truncate text-[0.9375rem] font-medium text-fg">{template.name}</span>
+                {template.company_id && <span className="badge badge-sky shrink-0">Client default</span>}
+              </p>
               <p className="truncate text-[13px] text-fg-3">
                 {[template.category || "General", template.description || template.summary]
                   .filter(Boolean)

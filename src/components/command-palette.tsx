@@ -19,7 +19,7 @@ import {
   Star,
   UserRound,
 } from "lucide-react";
-import { runGuardedNavigation } from "@/hooks/use-unsaved-changes-guard";
+import { runGuardedNavigation } from "@/lib/guarded-navigation";
 import { getClientRecords } from "@/lib/pocketbase/client";
 import {
   readRecentArticles,

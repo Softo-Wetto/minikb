@@ -1,10 +1,13 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { CheckCircle2, Search, UserPlus } from "lucide-react";
+import { Search, UserPlus } from "lucide-react";
 import Modal from "@/components/modal";
 import { createRecord, getCurrentAuth, updateRecord } from "@/lib/pocketbase/client";
 import type { AppRole, RawPocketBaseRecord, UserProfile } from "@/types/database";
+import { toast } from "@/components/feedback";
+import { Notice } from "@/components/ui";
+import { describeError } from "@/lib/errors";
 
 type AdminUser = Pick<UserProfile, "id" | "username" | "full_name" | "email" | "role" | "created_at">;
 
@@ -34,7 +37,6 @@ export default function AdminUserManagement({ users }: { users: AdminUser[] }) {
   const [roleFilter, setRoleFilter] = useState<AppRole | "all">("all");
   const [savingUserId, setSavingUserId] = useState<string | null>(null);
   const [creatingUser, setCreatingUser] = useState(false);
-  const [message, setMessage] = useState("");
   const [adding, setAdding] = useState(false);
   const [modalError, setModalError] = useState("");
   const [newUser, setNewUser] = useState({
@@ -63,7 +65,6 @@ export default function AdminUserManagement({ users }: { users: AdminUser[] }) {
     if (role === user.role) return;
 
     setSavingUserId(user.id);
-    setMessage("");
 
     try {
       const auth = getCurrentAuth();
@@ -80,9 +81,9 @@ export default function AdminUserManagement({ users }: { users: AdminUser[] }) {
       setItems((current) =>
         current.map((item) => (item.id === user.id ? { ...item, role } : item))
       );
-      setMessage(`${user.full_name || user.email || "User"} is now ${roleLabels[role].toLowerCase()}.`);
+      toast.success(`${user.full_name || user.email || "User"} is now ${roleLabels[role].toLowerCase()}`);
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Unable to update user role.");
+      toast.error("Couldn't change the role", { description: describeError(error) });
     } finally {
       setSavingUserId(null);
     }
@@ -91,7 +92,6 @@ export default function AdminUserManagement({ users }: { users: AdminUser[] }) {
   async function createUser(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     event.stopPropagation();
-    setMessage("");
     setModalError("");
 
     const email = newUser.email.trim();
@@ -155,10 +155,10 @@ export default function AdminUserManagement({ users }: { users: AdminUser[] }) {
         password: "",
         role: "viewer",
       });
-      setMessage(`Added ${email} as ${roleLabels[newUser.role].toLowerCase()}.`);
+      toast.success(`Added ${email}`, { description: `Role: ${roleLabels[newUser.role]}` });
       setAdding(false);
     } catch (error) {
-      setModalError(error instanceof Error ? error.message : "Unable to create user.");
+      setModalError(describeError(error, "Couldn't add the user."));
     } finally {
       setCreatingUser(false);
     }
@@ -199,12 +199,6 @@ export default function AdminUserManagement({ users }: { users: AdminUser[] }) {
         </button>
       </div>
 
-      {message && (
-        <p role="status" className="mb-4 flex items-center gap-2 text-sm text-fg-2">
-          <CheckCircle2 className="h-4 w-4 text-emerald-300" />
-          {message}
-        </p>
-      )}
 
       <div className="panel overflow-hidden">
         {filteredUsers.length === 0 ? (
@@ -219,7 +213,7 @@ export default function AdminUserManagement({ users }: { users: AdminUser[] }) {
                   <th scope="col" className="w-40">Role</th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody className="stagger">
                 {filteredUsers.map((user) => {
                   const name = user.full_name || user.username || user.email || "No name";
 
@@ -350,9 +344,7 @@ export default function AdminUserManagement({ users }: { users: AdminUser[] }) {
               </select>
             </div>
           </div>
-          {modalError && (
-            <p role="alert" className="text-sm text-red-300">{modalError}</p>
-          )}
+          {modalError && <Notice tone="error">{modalError}</Notice>}
         </div>
       </Modal>
     </div>

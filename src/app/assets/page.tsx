@@ -159,7 +159,7 @@ export default async function AssetsPage({
                   <th scope="col" className="w-32 text-right">Updated</th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody className="stagger">
                 {filteredAssets.map((asset) => {
                   const clientName = asset.company_id ? companyById.get(asset.company_id) || "Client" : null;
 

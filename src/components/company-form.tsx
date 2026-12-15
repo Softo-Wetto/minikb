@@ -11,6 +11,8 @@ import {
   updateRecord,
 } from "@/lib/pocketbase/client";
 import type { Company, RawPocketBaseRecord } from "@/types/database";
+import { toast } from "@/components/feedback";
+import { describeError } from "@/lib/errors";
 
 type CompanyFormProps = {
   mode: "create" | "edit";
@@ -64,6 +66,7 @@ export default function CompanyForm({ mode, company }: CompanyFormProps) {
     try {
       if (isEdit && company) {
         await updateRecord("companies", company.id, payload);
+        toast.success("Client saved");
         router.push(`/companies/${company.id}`);
         router.refresh();
         return;
@@ -75,14 +78,13 @@ export default function CompanyForm({ mode, company }: CompanyFormProps) {
         ...(auth?.user.id ? { created_by: auth.user.id } : {}),
       });
 
+      toast.success("Client created");
       router.push(`/companies/${record.id}`);
       router.refresh();
     } catch (error) {
-      alert(
-        error instanceof Error
-          ? error.message
-          : `Unable to ${isEdit ? "update" : "create"} client.`
-      );
+      toast.error(isEdit ? "Couldn't save the client" : "Couldn't create the client", {
+        description: describeError(error),
+      });
       setSaving(false);
     }
   }

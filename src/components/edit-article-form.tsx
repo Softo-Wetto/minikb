@@ -33,6 +33,8 @@ import {
 } from "@/lib/pocketbase/client";
 import type { ArticleRevision, ArticleTemplate, RawPocketBaseRecord } from "@/types/database";
 import { relativeDatePhrase } from "@/lib/utils";
+import { toast } from "@/components/feedback";
+import { describeError } from "@/lib/errors";
 
 type Article = {
   id: string;
@@ -250,9 +252,10 @@ export default function EditArticleForm({
       setIsDraft(draft);
       clearRecovery();
       allowNextNavigation();
+      toast.success(draft ? "Draft saved" : article.is_draft ? "Article published" : "Changes saved");
       router.push(`/articles/${article.id}`);
     } catch (error) {
-      alert(error instanceof Error ? error.message : "Unable to update article.");
+      toast.error("Couldn't save the article", { description: describeError(error) });
       setSavingMode(null);
     }
   }

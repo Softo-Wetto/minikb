@@ -2,7 +2,9 @@
 
 import { useState } from "react";
 import { Loader2, PenLine } from "lucide-react";
+import { toast } from "@/components/feedback";
 import Modal from "@/components/modal";
+import { Notice } from "@/components/ui";
 
 export type GeneratedArticleDraft = {
   title: string;
@@ -87,15 +89,9 @@ export default function AiArticleDraftButton({
   }
 
   function applyDraft() {
-    if (
-      hasExistingContent &&
-      !window.confirm("Use this draft and replace the current title, summary and body?")
-    ) {
-      return;
-    }
-
     if (draft) {
       onApply(draft);
+      toast.success("Draft added", { description: "Review it, then save when you're happy." });
       setOpen(false);
       setDraft(null);
     }
@@ -125,7 +121,7 @@ export default function AiArticleDraftButton({
                 Discard
               </button>
               <button type="button" onClick={applyDraft} className="btn btn-primary">
-                Use this draft
+                {hasExistingContent ? "Replace with this draft" : "Use this draft"}
               </button>
             </>
           ) : (
@@ -147,16 +143,23 @@ export default function AiArticleDraftButton({
         }
       >
         {draft ? (
-          <div className="rounded-lg border border-line bg-surface-2 p-4">
-            <h3 className="text-xl font-semibold text-fg">{draft.title}</h3>
-            {draft.summary && <p className="mt-2 text-sm leading-6 text-fg-2">{draft.summary}</p>}
-            <div className="mt-3 flex flex-wrap gap-1.5">
-              <span className="badge">{draft.category || "General"}</span>
-              {draft.tags.map((tag) => (
-                <span key={tag} className="badge">
-                  #{tag}
-                </span>
-              ))}
+          <div className="space-y-3">
+            {hasExistingContent && (
+              <Notice tone="warning">
+                Using this draft replaces the article&apos;s current title, summary and body.
+              </Notice>
+            )}
+            <div className="animate-fade-up rounded-lg border border-line bg-surface-2 p-4">
+              <h3 className="text-xl font-semibold text-fg">{draft.title}</h3>
+              {draft.summary && <p className="mt-2 text-sm leading-6 text-fg-2">{draft.summary}</p>}
+              <div className="mt-3 flex flex-wrap gap-1.5">
+                <span className="badge">{draft.category || "General"}</span>
+                {draft.tags.map((tag) => (
+                  <span key={tag} className="badge">
+                    #{tag}
+                  </span>
+                ))}
+              </div>
             </div>
           </div>
         ) : (
@@ -185,11 +188,7 @@ export default function AiArticleDraftButton({
                 </button>
               ))}
             </div>
-            {error && (
-              <p role="alert" className="text-sm text-red-300">
-                {error}
-              </p>
-            )}
+            {error && <Notice tone="error">{error}</Notice>}
           </div>
         )}
       </Modal>

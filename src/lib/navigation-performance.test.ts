@@ -63,7 +63,7 @@ test("preserves the app shell during optimized internal navigation", () => {
 });
 
 test("programmatic navigation runs only when unsaved-change guards allow it", async () => {
-  const navigation = await import("../hooks/use-unsaved-changes-guard.ts");
+  const navigation = await import("./guarded-navigation.ts");
   assert.equal(typeof navigation.runGuardedNavigation, "function");
   assert.equal(typeof navigation.PROGRAMMATIC_NAVIGATION_EVENT, "string");
 
@@ -96,10 +96,29 @@ test("programmatic navigation runs only when unsaved-change guards allow it", as
   assert.equal(allowedCalls, 1);
 });
 
+test("a guard that holds a navigation back can run it once the person agrees", async () => {
+  const navigation = await import("./guarded-navigation.ts");
+  const target = new EventTarget();
+  let held: (() => void) | undefined;
+  target.addEventListener(navigation.PROGRAMMATIC_NAVIGATION_EVENT, (event) => {
+    event.preventDefault();
+    held = (event as CustomEvent<{ proceed: () => void }>).detail.proceed;
+  });
+
+  let calls = 0;
+  assert.equal(navigation.runGuardedNavigation(() => { calls += 1; }, target), false);
+  assert.equal(calls, 0);
+  held?.();
+  assert.equal(calls, 1);
+});
+
 test("shows immediate route loading feedback", () => {
   const loading = source("../app/loading.tsx");
+  const css = source("../app/globals.css");
   assert.match(loading, /role="status"/);
-  assert.match(loading, /motion-safe:animate-pulse/);
+  assert.match(loading, /className="skeleton/);
+  assert.match(css, /\.skeleton::after\s*\{[^}]*animation:\s*shimmer/);
+  assert.match(css, /prefers-reduced-motion[\s\S]*\.skeleton::after[\s\S]*?animation:\s*none !important/);
 });
 
 test("uses client routing after successful record saves", () => {

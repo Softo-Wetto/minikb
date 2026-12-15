@@ -10,6 +10,8 @@ import {
   updateRecord,
 } from "@/lib/pocketbase/client";
 import type { Asset, AssetType, Company, Json } from "@/types/database";
+import { toast } from "@/components/feedback";
+import { describeError } from "@/lib/errors";
 
 type CompanyOption = Pick<Company, "id" | "name">;
 
@@ -100,9 +102,10 @@ export default function AssetForm({
       const saved = isEditing && asset
         ? await updateRecord<Asset>("assets", asset.id, payload)
         : await createRecord<Asset>("assets", payload);
+      toast.success(isEditing ? "Asset saved" : "Asset created");
       router.push(`/assets/${saved.id}`);
     } catch (error) {
-      alert(error instanceof Error ? error.message : "Unable to save asset.");
+      toast.error("Couldn't save the asset", { description: describeError(error) });
       setSaving(false);
     }
   }

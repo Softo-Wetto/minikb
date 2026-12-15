@@ -86,6 +86,7 @@ import {
   Type,
 } from "lucide-react";
 import { placeEditorPopover } from "@/lib/editor-toolbar";
+import { promptDialog } from "@/components/feedback";
 
 type Props = {
   value: string;
@@ -326,9 +327,15 @@ function ResizableImageView({
             <button
               type="button"
               title="Alt text"
-              onClick={() => {
-                const alt = window.prompt("Image alt text", attrs.alt || "");
-                if (alt !== null) updateAttributes({ alt });
+              onClick={async () => {
+                const alt = await promptDialog({
+                  title: "Image description",
+                  description: "Read out by screen readers and shown if the image can't load.",
+                  label: "Alt text",
+                  initialValue: attrs.alt || "",
+                  placeholder: "e.g. Router admin page with Wi-Fi settings open",
+                });
+                if (alt !== null) updateAttributes({ alt: alt.trim() });
               }}
             >
               <Captions className="h-3.5 w-3.5" />

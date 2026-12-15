@@ -3,12 +3,14 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
-import { SectionHeading } from "@/components/ui";
+import { Notice, SectionHeading } from "@/components/ui";
 import {
   changeCurrentUserPassword,
   updateCurrentUser,
 } from "@/lib/pocketbase/client";
 import type { UserProfile } from "@/types/database";
+import { toast } from "@/components/feedback";
+import { describeError } from "@/lib/errors";
 
 export default function ProfileSettingsForm({ profile }: { profile: UserProfile }) {
   const router = useRouter();
@@ -29,6 +31,7 @@ export default function ProfileSettingsForm({ profile }: { profile: UserProfile 
     event.preventDefault();
     setSavingProfile(true);
     setProfileStatus("idle");
+    setPasswordStatus("idle");
     setMessage("");
 
     try {
@@ -38,11 +41,11 @@ export default function ProfileSettingsForm({ profile }: { profile: UserProfile 
         email: email.trim() || null,
       });
       setProfileStatus("success");
-      setMessage("Profile updated.");
+      toast.success("Profile saved");
       router.refresh();
     } catch (error) {
       setProfileStatus("error");
-      setMessage(error instanceof Error ? error.message : "Unable to update profile.");
+      setMessage(describeError(error, "Couldn't save your profile."));
     } finally {
       setSavingProfile(false);
     }
@@ -52,6 +55,7 @@ export default function ProfileSettingsForm({ profile }: { profile: UserProfile 
     event.preventDefault();
     setSavingPassword(true);
     setPasswordStatus("idle");
+    setProfileStatus("idle");
     setMessage("");
 
     if (password.length < 8) {
@@ -75,13 +79,13 @@ export default function ProfileSettingsForm({ profile }: { profile: UserProfile 
         passwordConfirm,
       });
       setPasswordStatus("success");
-      setMessage("Password changed.");
+      toast.success("Password changed");
       setOldPassword("");
       setPassword("");
       setPasswordConfirm("");
     } catch (error) {
       setPasswordStatus("error");
-      setMessage(error instanceof Error ? error.message : "Unable to change password.");
+      setMessage(describeError(error, "Couldn't change your password."));
     } finally {
       setSavingPassword(false);
     }
@@ -129,7 +133,7 @@ export default function ProfileSettingsForm({ profile }: { profile: UserProfile 
           </div>
 
           <div className="mt-5 flex flex-wrap items-center justify-end gap-3">
-            <StatusText status={profileStatus} message={profileStatus !== "idle" ? message : ""} />
+            <StatusText status={profileStatus} message={message} />
             <button type="submit" disabled={savingProfile} className="btn btn-primary">
               {savingProfile && <Loader2 className="h-4 w-4 animate-spin" />}
               Save profile
@@ -179,7 +183,7 @@ export default function ProfileSettingsForm({ profile }: { profile: UserProfile 
           </div>
 
           <div className="mt-5 flex flex-wrap items-center justify-end gap-3">
-            <StatusText status={passwordStatus} message={passwordStatus !== "idle" ? message : ""} />
+            <StatusText status={passwordStatus} message={message} />
             <button
               type="submit"
               disabled={savingPassword || !oldPassword || !password || !passwordConfirm}
@@ -195,6 +199,7 @@ export default function ProfileSettingsForm({ profile }: { profile: UserProfile 
   );
 }
 
+/** Only failures stay on the page; successes show as a toast. */
 function StatusText({
   status,
   message,
@@ -202,14 +207,7 @@ function StatusText({
   status: "idle" | "success" | "error";
   message: string;
 }) {
-  if (!message) return null;
+  if (status !== "error" || !message) return null;
 
-  return (
-    <p
-      role={status === "error" ? "alert" : "status"}
-      className={status === "success" ? "mr-auto text-sm text-emerald-300" : "mr-auto text-sm text-red-300"}
-    >
-      {message}
-    </p>
-  );
+  return <Notice tone="error" className="mr-auto">{message}</Notice>;
 }

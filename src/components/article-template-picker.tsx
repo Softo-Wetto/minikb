@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { ArticleTemplate } from "@/types/database";
+import { confirmDialog, toast } from "@/components/feedback";
 
 export default function ArticleTemplatePicker({
   templates,
@@ -26,18 +27,21 @@ export default function ArticleTemplatePicker({
     onApply(template);
   }, [initialTemplateId, onApply, templates]);
 
-  function applySelectedTemplate() {
+  async function applySelectedTemplate() {
     const template = templates.find((item) => item.id === selectedId);
     if (!template) return;
 
-    if (
-      hasContent &&
-      !window.confirm("Apply this template? Your current unsaved article fields will be replaced.")
-    ) {
-      return;
+    if (hasContent) {
+      const confirmed = await confirmDialog({
+        title: `Apply "${template.name}"?`,
+        description: "The template replaces the title, summary, body and details you've entered so far.",
+        confirmLabel: "Apply template",
+      });
+      if (!confirmed) return;
     }
 
     onApply(template);
+    toast.success(`Applied "${template.name}"`);
   }
 
   if (templates.length === 0) {

@@ -5,6 +5,7 @@ import AdminUserManagement from "@/components/admin-user-management";
 import { DetailList, PageHeader, SectionHeading, StatStrip } from "@/components/ui";
 import { getAdminSettings } from "@/lib/admin-settings";
 import { getArticleFolderOptions } from "@/lib/article-folders";
+import { buildArticlesHref } from "@/lib/article-filters";
 import { requireAdmin } from "@/lib/auth";
 import { companyWorkspaceHref } from "@/lib/client-workspace";
 import { getRecords } from "@/lib/pocketbase/server";
@@ -71,6 +72,15 @@ function isOlderThan(value: string | null | undefined, days: number) {
 
 function roleCount(users: AdminUser[], role: AppRole) {
   return users.filter((user) => user.role === role).length;
+}
+
+/** A count that opens the matching list. */
+function StatLink({ href, value }: { href: string; value: number }) {
+  return (
+    <Link href={href} className="tabular-nums text-fg transition-colors hover:text-accent-fg hover:underline">
+      {value}
+    </Link>
+  );
 }
 
 export default async function AdminPage({
@@ -282,11 +292,23 @@ async function OverviewTab() {
             <SectionHeading title="Articles" />
             <DetailList
               items={[
-                { label: "Published", value: articles.length - draftArticles.length },
-                { label: "Drafts", value: draftArticles.length },
-                { label: "Internal only", value: internalArticles.length },
-                { label: "Public", value: articles.length - internalArticles.length },
-                { label: "Folders", value: folders.length },
+                {
+                  label: "Published",
+                  value: <StatLink href={buildArticlesHref({}, { status: "published" })} value={articles.length - draftArticles.length} />,
+                },
+                {
+                  label: "Drafts",
+                  value: <StatLink href={buildArticlesHref({}, { status: "draft" })} value={draftArticles.length} />,
+                },
+                {
+                  label: "Internal only",
+                  value: <StatLink href={buildArticlesHref({}, { visibility: "internal" })} value={internalArticles.length} />,
+                },
+                {
+                  label: "Public",
+                  value: <StatLink href={buildArticlesHref({}, { visibility: "public" })} value={articles.length - internalArticles.length} />,
+                },
+                { label: "Folders", value: <StatLink href="/articles/folders" value={folders.length} /> },
               ]}
             />
           </section>
