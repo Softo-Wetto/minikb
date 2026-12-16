@@ -162,3 +162,11 @@ test("a connection problem doesn't sign anyone out", () => {
   const server = source("./pocketbase/server.ts");
   assert.match(server, /if \(status && status < 500 && status !== 429\) return null;\s*if \(attempt === 2\) throw error;/);
 });
+
+test("browsers may keep the scripts and styles between visits", () => {
+  const headers = source("../../public/_headers");
+
+  assert.match(headers, /^\/_next\/static\/\*\r?\n\s+Cache-Control: public,max-age=31536000,immutable\s*$/m);
+  // Cloudflare joins the values of every matching rule, so a broad one would undo it.
+  assert.doesNotMatch(headers, /^\/\*\s*$/m);
+});
