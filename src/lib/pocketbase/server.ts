@@ -8,27 +8,34 @@ import {
   normalizeUser,
   pbRequest,
 } from "@/lib/pocketbase/shared";
-import type { PocketBaseAuth } from "@/lib/pocketbase/types";
+import type { PocketBaseAuth, PocketBaseError } from "@/lib/pocketbase/types";
 import type { RawPocketBaseRecord } from "@/lib/pocketbase/types";
 
 export const getServerAuth = cache(async (): Promise<PocketBaseAuth | null> => {
   const cookieStore = await cookies();
-  return parseAuthCookie(cookieStore.get("minikb_pb_auth")?.value);
+  const auth = parseAuthCookie(cookieStore.get("minikb_pb_auth")?.value);
+  return auth?.token && auth.user?.id ? auth : null;
 });
 
 export const getServerUser = cache(async () => {
   const auth = await getServerAuth();
   if (!auth) return null;
 
-  try {
-    const user = await pbRequest<RawPocketBaseRecord>(
-      `/api/collections/users/records/${auth.user.id}`,
-      { token: auth.token }
-    );
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      const user = await pbRequest<RawPocketBaseRecord>(
+        `/api/collections/users/records/${auth.user.id}`,
+        { token: auth.token }
+      );
 
-    return normalizeUser(user);
-  } catch {
-    return null;
+      return normalizeUser(user);
+    } catch (error) {
+      // PocketBase turned the session down: signed out. Anything else is a
+      // connection problem, which must not throw people out to the sign-in page.
+      const status = (error as PocketBaseError).status;
+      if (status && status < 500 && status !== 429) return null;
+      if (attempt === 2) throw error;
+    }
   }
 });
 
@@ -65,6 +72,20 @@ export async function getRecord<T extends RawPocketBaseRecord>(
   });
 
   return normalizeRecord(record);
+}
+
+/** Like getRecord, but null when it doesn't exist. Connection problems still throw. */
+export async function findRecord<T extends RawPocketBaseRecord>(
+  collection: string,
+  id: string
+) {
+  try {
+    return await getRecord<T>(collection, id);
+  } catch (error) {
+    const status = (error as PocketBaseError).status;
+    if (status && status < 500 && status !== 429) return null;
+    throw error;
+  }
 }
 
 export function equalsFilter(field: string, value: string) {

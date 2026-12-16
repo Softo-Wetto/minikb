@@ -159,28 +159,28 @@ test("keeps the editor toolbar sticky and compact", () => {
   assert.match(match[1], /top-16/);
 });
 
-test("wraps the editor toolbar instead of putting it in a scroll container", () => {
-  const source = readFileSync(
-    new URL("../components/rich-text-editor.tsx", import.meta.url),
-    "utf8"
-  );
-  const match = source.match(
-    /data-editor-toolbar[\s\S]*?<div className="([^"]+)"/
-  );
+function toolbarSource() {
+  return ["rich-text-editor", "editor-toolbar-parts"]
+    .map((name) => readFileSync(new URL(`../components/${name}.tsx`, import.meta.url), "utf8"))
+    .join("\n");
+}
 
-  assert.ok(match, "toolbar actions should be inside the toolbar container");
-  // An overflow scroll container clips the dropdown panels anchored to the
-  // toolbar buttons, which makes them look like they never open. The row wraps
-  // instead so every action stays visible and nothing is clipped.
-  assert.match(match[1], /flex-wrap/);
+test("keeps the editor toolbar on one line without a scroll container", () => {
+  const source = toolbarSource();
+  const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
+  const row = css.match(/\.kb-toolbar-row\s*\{([^}]*)\}/)?.[1] ?? "";
+
+  // Groups that don't fit move into a menu. Scrolling or clipping the row would
+  // hide tools with no sign that they exist, and cut off their dropdown panels.
+  assert.match(row, /display:\s*flex/);
+  assert.doesNotMatch(row, /wrap:\s*wrap|overflow/);
+  assert.match(source, /groupsToHide\(/);
+  assert.match(source, /title="More tools"/);
   assert.doesNotMatch(source, /overflow-x-auto/);
 });
 
 test("renders editor dropdown panels in a portal so nothing can clip them", () => {
-  const source = readFileSync(
-    new URL("../components/rich-text-editor.tsx", import.meta.url),
-    "utf8"
-  );
+  const source = toolbarSource();
 
   assert.match(source, /createPortal\(/);
   assert.match(source, /document\.body/);
@@ -289,26 +289,37 @@ test("wires internal article links through the editor and article forms", () => 
   assert.match(editForm, /articleOptions/);
 });
 
-test("keeps advanced editor actions visible instead of hiding them in a more menu", () => {
-  const source = readFileSync(
-    new URL("../components/rich-text-editor.tsx", import.meta.url),
-    "utf8"
-  );
+test("the one-line toolbar still offers every editing tool", () => {
+  const source = toolbarSource();
 
-  assert.doesNotMatch(source, /More editor actions/);
-  for (const title of [
-    "Inline code",
-    "Code block",
-    "Task list",
-    "Blockquote",
-    "Info callout",
-    "Warning callout",
-    "Horizontal rule",
-    "Image from URL",
-    "Add table row",
-    "Add table column",
-    "Delete table",
+  for (const command of [
+    "undo", "redo", "setParagraph", "setHeading",
+    "toggleBold", "toggleItalic", "toggleUnderline", "toggleStrike", "toggleCode",
+    "toggleSubscript", "toggleSuperscript", "unsetAllMarks",
+    "setColor", "unsetColor", "setHighlight", "unsetHighlight",
+    "toggleBulletList", "toggleOrderedList", "toggleTaskList", "updateAttributes",
+    "setTextAlign", "setLink", "unsetLink",
+    "insertTable", "addRowBefore", "addRowAfter", "addColumnBefore", "addColumnAfter",
+    "toggleHeaderRow", "mergeOrSplit", "deleteRow", "deleteColumn", "deleteTable",
+    "toggleBlockquote", "toggleCodeBlock", "setHorizontalRule", "toggleCallout",
   ]) {
-    assert.match(source, new RegExp(`title="${title}"`));
+    assert.match(source, new RegExp(`\\.${command}\\(`), command);
+  }
+  for (const feature of [/insertArticleLink/, /addImageUrl/, /addImageFile/, /setFocusMode/, /setListStyle/]) {
+    assert.match(source, feature);
+  }
+});
+
+test("insert tools are buttons when there is room, and a labelled menu when there isn't", () => {
+  const parts = readFileSync(new URL("../components/editor-toolbar-parts.tsx", import.meta.url), "utf8");
+  const buttons = parts.slice(parts.indexOf("function InsertButtons"), parts.indexOf("function InsertPanel"));
+  const menu = parts.slice(parts.indexOf("function InsertPanel"), parts.indexOf("function TablePanel"));
+
+  for (const tool of [
+    /onChooseImage/, /ImageUrlPanel/, /TableSizePicker/, /toggleBlockquote/,
+    /toggleCodeBlock/, /setHorizontalRule/, /CALLOUT_OPTIONS\.map/,
+  ]) {
+    assert.match(buttons, tool);
+    assert.match(menu, tool);
   }
 });

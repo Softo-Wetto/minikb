@@ -1,7 +1,7 @@
 import DashboardOverview, { type AttentionItem, type RecentItem } from "@/components/dashboard-overview";
 import { settleConcurrent } from "@/lib/concurrent-loaders";
 import { getRecords } from "@/lib/pocketbase/server";
-import { requireUser } from "@/lib/auth";
+import { loadWithUser, requireUser } from "@/lib/auth";
 import { canEdit } from "@/lib/roles";
 import { assetTypeLabel, formatDate } from "@/lib/utils";
 import type { Article, Asset, Attachment, Company, WorkItem } from "@/types/database";
@@ -14,9 +14,7 @@ function timeOf(value?: string | null) {
 }
 
 export default async function HomePage() {
-  const profile = await requireUser();
-
-  const [articlesResult, assetsResult, companiesResult, attachmentsResult, workItemsResult] = await settleConcurrent([
+  const [profile, [articlesResult, assetsResult, companiesResult, attachmentsResult, workItemsResult]] = await loadWithUser(requireUser, () => settleConcurrent([
     () => getRecords<Article>("articles", {
       fields: "id,title,category,summary,company_id,created_at,updated_at,is_pinned,is_internal,is_draft",
       sort: "-updated_at",
@@ -35,7 +33,7 @@ export default async function HomePage() {
       fields: "id,kind,status,title,note,due_at,article_id,company_id,created_by,created_at,updated_at",
       sort: "due_at",
     }),
-  ]);
+  ]));
 
   const articles = articlesResult.status === "fulfilled" ? articlesResult.value.items : [];
   const assets = assetsResult.status === "fulfilled" ? assetsResult.value.items : [];

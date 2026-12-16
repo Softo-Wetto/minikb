@@ -1,6 +1,7 @@
 import "@/app/globals.css";
 import type { Metadata, Viewport } from "next";
 import { Geist } from "next/font/google";
+import { unstable_rethrow } from "next/navigation";
 import AppShell from "@/components/app-shell";
 import { getCurrentProfile } from "@/lib/auth";
 
@@ -79,7 +80,12 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const profile = await getCurrentProfile();
+  const profile = await getCurrentProfile().catch((error) => {
+    // Next signals "this page depends on the visitor" by throwing; let that through.
+    unstable_rethrow(error);
+    // The database is down. The page itself says so; keep the frame standing.
+    return null;
+  });
 
   return (
     <html lang="en" data-scroll-behavior="smooth" className={geist.variable}>

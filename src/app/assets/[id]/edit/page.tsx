@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/app-link";
 import { Server } from "lucide-react";
 import AssetForm from "@/components/asset-form";
 import { EmptyState, PageHeader } from "@/components/ui";

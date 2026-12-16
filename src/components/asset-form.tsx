@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/app-link";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import {
@@ -103,6 +103,8 @@ export default function AssetForm({
         ? await updateRecord<Asset>("assets", asset.id, payload)
         : await createRecord<Asset>("assets", payload);
       toast.success(isEditing ? "Asset saved" : "Asset created");
+      // Clear pages loaded ahead of time first, so the next one shows this save.
+      router.refresh();
       router.push(`/assets/${saved.id}`);
     } catch (error) {
       toast.error("Couldn't save the asset", { description: describeError(error) });

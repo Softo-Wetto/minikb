@@ -1,12 +1,18 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { placeEditorPopover } from "@/lib/editor-toolbar";
 import { cn } from "@/lib/utils";
 
 /**
  * Button + menu panel. Closes on outside click, Escape and route changes, and
  * supports arrow-key movement between `.menu-item` elements.
+ *
+ * The panel is drawn on <body> and placed by hand, opening upwards when there's
+ * no room below. Inside the page, a list or column that hides its overflow
+ * would cut the menu off.
  */
 export default function Dropdown({
   label,
@@ -14,7 +20,6 @@ export default function Dropdown({
   buttonClassName,
   menuClassName,
   align = "start",
-  side = "bottom",
   children,
 }: {
   label: string;
@@ -22,23 +27,53 @@ export default function Dropdown({
   buttonClassName?: string;
   menuClassName?: string;
   align?: "start" | "end";
-  side?: "bottom" | "top";
   children: (close: () => void) => ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const [openedAt, setOpenedAt] = useState<string | null>(null);
   const pathname = usePathname();
-  const containerRef = useRef<HTMLDivElement | null>(null);
+  const [position, setPosition] = useState<ReturnType<typeof placeEditorPopover> | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+  const focusFirstItem = useRef(false);
   const buttonRef = useRef<HTMLButtonElement | null>(null);
   const menuId = useId();
   // A menu opened on one route never stays open on the next.
   const isOpen = open && openedAt === pathname;
 
+  const place = useCallback(() => {
+    const button = buttonRef.current?.getBoundingClientRect();
+    const menu = menuRef.current;
+    if (!button || !menu) return;
+
+    setPosition(placeEditorPopover(
+      {
+        left: align === "end" ? button.right - menu.offsetWidth : button.left,
+        top: button.top,
+        bottom: button.bottom,
+      },
+      { width: menu.offsetWidth, height: menu.scrollHeight + 2 },
+      { width: window.innerWidth, height: window.innerHeight },
+    ));
+  }, [align]);
+
+  useLayoutEffect(() => {
+    if (isOpen) place();
+  }, [isOpen, place]);
+
+  // Only once it's placed: an invisible menu can't take focus.
+  useLayoutEffect(() => {
+    if (!isOpen || !position || !focusFirstItem.current) return;
+    focusFirstItem.current = false;
+    menuRef.current?.querySelector<HTMLElement>(".menu-item")?.focus({ preventScroll: true });
+  }, [isOpen, position]);
+
   useEffect(() => {
     if (!isOpen) return;
 
     function onPointerDown(event: PointerEvent) {
-      if (!containerRef.current?.contains(event.target as Node)) setOpen(false);
+      const target = event.target as Node;
+      if (menuRef.current?.contains(target) || buttonRef.current?.contains(target)) return;
+      setOpen(false);
     }
 
     function onKeyDown(event: KeyboardEvent) {
@@ -50,18 +85,22 @@ export default function Dropdown({
 
     window.addEventListener("pointerdown", onPointerDown, true);
     window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
     return () => {
       window.removeEventListener("pointerdown", onPointerDown, true);
       window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
     };
-  }, [isOpen]);
+  }, [isOpen, place]);
 
   function close() {
     setOpen(false);
   }
 
   return (
-    <div ref={containerRef} className="relative">
+    <>
       <button
         ref={buttonRef}
         type="button"
@@ -71,29 +110,35 @@ export default function Dropdown({
         aria-expanded={isOpen}
         aria-controls={isOpen ? menuId : undefined}
         onClick={() => {
+          setPosition(null);
           setOpenedAt(pathname);
           setOpen((value) => !value || openedAt !== pathname);
         }}
         onKeyDown={(event) => {
           if (event.key !== "ArrowDown") return;
           event.preventDefault();
+          focusFirstItem.current = true;
+          setPosition(null);
           setOpenedAt(pathname);
           setOpen(true);
-          window.requestAnimationFrame(() => {
-            containerRef.current?.querySelector<HTMLElement>(".menu-item")?.focus();
-          });
         }}
         className={buttonClassName}
       >
         {buttonContent}
       </button>
 
-      {isOpen && (
+      {isOpen && createPortal(
         <div
+          ref={menuRef}
           id={menuId}
           role="menu"
           aria-label={label}
           onKeyDown={(event) => {
+            if (event.key === "Tab") {
+              close();
+              buttonRef.current?.focus();
+              return;
+            }
             if (!["ArrowDown", "ArrowUp"].includes(event.key)) return;
             const items = Array.from(event.currentTarget.querySelectorAll<HTMLElement>(".menu-item"));
             if (!items.length) return;
@@ -102,16 +147,18 @@ export default function Dropdown({
             const next = (index + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
             items[next]?.focus();
           }}
-          className={cn(
-            "menu animate-pop-in absolute z-50",
-            align === "end" ? "right-0" : "left-0",
-            side === "top" ? "bottom-full mb-2" : "top-full mt-2",
-            menuClassName,
-          )}
+          style={{
+            top: position?.top ?? 0,
+            left: position?.left ?? 0,
+            maxHeight: position?.maxHeight,
+            visibility: position ? "visible" : "hidden",
+          }}
+          className={cn("menu fixed z-[100] overflow-y-auto", position && "animate-pop-in", menuClassName)}
         >
           {children(close)}
-        </div>
+        </div>,
+        document.body,
       )}
-    </div>
+    </>
   );
 }

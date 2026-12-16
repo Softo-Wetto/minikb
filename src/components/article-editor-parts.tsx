@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, type ReactNode } from "react";
-import Link from "next/link";
+import Link from "@/components/app-link";
 import { ChevronLeft } from "lucide-react";
 import ArticleFolderPicker from "@/components/article-folder-picker";
 import { cn } from "@/lib/utils";

@@ -1,15 +1,22 @@
+import type { Metadata } from "next";
 import LoginForm from "@/components/login-form";
+import LoginShelf from "@/components/login-shelf";
 import MiniKbLogo from "@/components/minikb-logo";
+
+export const metadata: Metadata = { title: "Sign in" };
 
 export default function LoginPage() {
   return (
-    <div className="flex min-h-dvh items-center justify-center px-4 py-12">
-      <div className="w-full max-w-[22rem]">
-        <MiniKbLogo markClassName="h-10 w-10 rounded-xl" wordmarkClassName="text-lg" />
-        <h1 className="mt-8 text-2xl font-semibold tracking-[-0.015em] text-fg">Sign in</h1>
-        <p className="mt-1.5 text-[0.9375rem] text-fg-2">Use the account your administrator set up for you.</p>
-        <LoginForm />
+    <div className="login-page">
+      <div className="flex flex-col px-5 pb-10 pt-6 sm:px-10 lg:pb-8 lg:pt-8">
+        <MiniKbLogo />
+        <div className="mx-auto flex w-full max-w-[23rem] flex-1 flex-col justify-center py-8 lg:py-12">
+          <h1 className="text-[2rem] font-semibold leading-tight tracking-[-0.02em] text-fg">Sign in</h1>
+          <p className="mt-2 text-fg-2">Use the account your administrator set up for you.</p>
+          <LoginForm />
+        </div>
       </div>
+      <LoginShelf />
     </div>
   );
 }

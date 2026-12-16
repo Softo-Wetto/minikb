@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/app-link";
 import { FilePlus2, Search, X } from "lucide-react";
 import ArticleTable from "@/components/article-table";
 import FilterForm from "@/components/filter-form";
@@ -12,7 +12,7 @@ import {
   getRecords,
   searchFilter,
 } from "@/lib/pocketbase/server";
-import { requireUser } from "@/lib/auth";
+import { loadWithUser, requireUser } from "@/lib/auth";
 import { canEdit } from "@/lib/roles";
 import type { Article, Company } from "@/types/database";
 
@@ -33,8 +33,6 @@ export default async function ArticlesPage({
 }: {
   searchParams: SearchParams;
 }) {
-  const profile = await requireUser();
-
   const params = await searchParams;
   const {
     q = "",
@@ -80,7 +78,7 @@ export default async function ArticlesPage({
 
   // Folder counts and the tag list come from the unfiltered set so the side
   // navigation stays stable while filters change.
-  const [articleResult, companyResult, folderResult, allArticlesResult] = await settleConcurrent([
+  const [profile, [articleResult, companyResult, folderResult, allArticlesResult]] = await loadWithUser(requireUser, () => settleConcurrent([
     () => getRecords<Article>("articles", {
       fields: "id,title,category,summary,tags,company_id,created_at,updated_at,is_pinned,is_internal,is_draft",
       sort: `${sortDirection}${sortField}`,
@@ -97,7 +95,7 @@ export default async function ArticlesPage({
       fields: "id,tags",
       perPage: 500,
     }),
-  ]);
+  ]));
 
   if (articleResult.status === "fulfilled") {
     articles = tag

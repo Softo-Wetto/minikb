@@ -6,7 +6,6 @@ import {
   saveBrowserAuth,
 } from "@/lib/pocketbase/auth-cookie";
 import {
-  listRecords,
   normalizeRecord,
   normalizeUser,
   pbRequest as basePbRequest,
@@ -15,6 +14,7 @@ import { buildAttachmentFileFormData } from "@/lib/attachment-files";
 import type {
   Attachment,
   PocketBaseAuth,
+  PocketBaseList,
   RawPocketBaseRecord,
   UserProfile,
 } from "@/lib/pocketbase/types";
@@ -154,17 +154,20 @@ export async function createAttachment({
   articleId,
   assetId,
   file,
+  path,
 }: {
   articleId?: string;
   assetId?: string;
   file: File;
+  /** Where the file sits in an uploaded folder, e.g. "Configs/office/fw.conf". */
+  path?: string;
 }) {
   const auth = getBrowserAuth();
   if (!auth) {
     throw new Error("Not logged in");
   }
 
-  const formData = buildAttachmentFileFormData(file);
+  const formData = buildAttachmentFileFormData(file, path);
   if (articleId) formData.append("article_id", articleId);
   if (assetId) formData.append("asset_id", assetId);
   formData.append("uploaded_by", auth.user.id);
@@ -184,9 +187,11 @@ export async function createAttachment({
 export async function replaceAttachment({
   attachmentId,
   file,
+  path,
 }: {
   attachmentId: string;
   file: File;
+  path?: string;
 }) {
   const auth = getBrowserAuth();
   if (!auth) {
@@ -198,7 +203,7 @@ export async function replaceAttachment({
     {
       method: "PATCH",
       token: auth.token,
-      body: buildAttachmentFileFormData(file),
+      body: buildAttachmentFileFormData(file, path),
     },
   );
 
@@ -209,6 +214,12 @@ export async function getClientRecords<T extends RawPocketBaseRecord>(
   collection: string,
   params: URLSearchParams
 ) {
-  const auth = getBrowserAuth();
-  return listRecords<T>(collection, params, auth?.token);
+  // Answered by /api/records rather than PocketBase directly: going straight to
+  // the other server costs a second round trip for the browser's CORS check.
+  const data = await pbRequest<PocketBaseList<T>>(
+    `/api/records/${collection}?${params.toString()}`,
+    { baseUrl: "" },
+  );
+
+  return { ...data, items: data.items.map((item) => normalizeRecord(item)) };
 }

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/app-link";
 import { ArrowDown, ArrowUp, Building2, FileText, Globe2, LockKeyhole, Pin } from "lucide-react";
 import { EmptyState } from "@/components/ui";
 import { buildArticlesHref, type ArticleFilters } from "@/lib/article-filters";

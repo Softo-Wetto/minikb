@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/app-link";
 import { useSyncExternalStore } from "react";
 import { SectionHeading } from "@/components/ui";
 import type { RecentArticle } from "@/lib/recent-articles";

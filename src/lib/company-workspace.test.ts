@@ -163,7 +163,7 @@ function hookHarness() {
   const mockRequire = (id: string) => {
     if (id === "react") return react;
     if (id === "react/jsx-runtime") return require("react/jsx-runtime");
-    if (id === "next/link") return { default: "a" };
+    if (id === "@/components/app-link") return { default: "a" };
     if (id === "next/navigation") return {
       usePathname: () => pathname,
       useSearchParams: () => searchParams,

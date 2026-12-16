@@ -19,11 +19,13 @@ export function describeError(error: unknown, fallback = "Something went wrong. 
   if (error.name === "TypeError" && NETWORK_PATTERN.test(error.message)) {
     return "Couldn't reach the server. Check your connection and try again.";
   }
+  if (error.name === "TimeoutError") return "The server took too long to answer. Try again.";
   if (error.message === "Not logged in" || status === 401) {
     return "Your session has expired. Sign in again to continue.";
   }
   if (status === 403) return "You don't have permission to do that.";
   if (status === 404) return "That item no longer exists. It may have been deleted.";
+  if (status === 429) return "Too many requests at once. Wait a few seconds and try again.";
   if (status === 413) return "That file is too large to upload.";
   if (status !== undefined && status >= 500) return "The server had a problem. Try again in a moment.";
 

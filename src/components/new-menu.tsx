@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/app-link";
 import { Building2, FilePlus2, Plus, Server } from "lucide-react";
 import Dropdown from "@/components/dropdown";
 

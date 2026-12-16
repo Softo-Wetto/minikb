@@ -1,10 +1,10 @@
-import Link from "next/link";
+import Link from "@/components/app-link";
 import { Plus, Search, Server, X } from "lucide-react";
 import FilterForm from "@/components/filter-form";
 import { EmptyState, Notice, PageHeader } from "@/components/ui";
 import { settleConcurrent } from "@/lib/concurrent-loaders";
 import { getRecords } from "@/lib/pocketbase/server";
-import { requireUser } from "@/lib/auth";
+import { loadWithUser, requireUser } from "@/lib/auth";
 import { canEdit } from "@/lib/roles";
 import { assetTypeLabel, formatRelativeDate } from "@/lib/utils";
 import type { Asset, Company } from "@/types/database";
@@ -14,10 +14,9 @@ export default async function AssetsPage({
 }: {
   searchParams: Promise<{ q?: string; type?: string; companyId?: string }>;
 }) {
-  const profile = await requireUser();
   const { q = "", type = "", companyId = "" } = await searchParams;
 
-  const [assetResult, companyResult] = await settleConcurrent([
+  const [profile, [assetResult, companyResult]] = await loadWithUser(requireUser, () => settleConcurrent([
     () => getRecords<Asset>("assets", {
       fields: "id,name,asset_type,description,company_id,updated_at,created_at",
       sort: "-updated_at",
@@ -26,7 +25,7 @@ export default async function AssetsPage({
       fields: "id,name",
       sort: "name",
     }),
-  ]);
+  ]));
 
   const assets = assetResult.status === "fulfilled" ? assetResult.value.items : [];
   const companies = companyResult.status === "fulfilled"

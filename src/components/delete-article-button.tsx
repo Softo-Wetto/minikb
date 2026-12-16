@@ -46,7 +46,7 @@ export default function DeleteArticleButton({
     try {
       const params = new URLSearchParams({
         page: "1",
-        perPage: "200",
+        perPage: "1000",
         fields: "id",
         filter: `article_id = "${escapeFilterValue(articleId)}"`,
       });
@@ -55,14 +55,16 @@ export default function DeleteArticleButton({
         params
       );
 
-      await Promise.all(
-        attachments.items.map((attachment) => deleteRecord("attachments", attachment.id))
-      );
+      // An uploaded folder can leave hundreds of files here, so go a few at a time.
+      const ids = attachments.items.map((attachment) => attachment.id);
+      while (ids.length > 0) {
+        await Promise.all(ids.splice(0, 6).map((id) => deleteRecord("attachments", id)));
+      }
       await deleteRecord("articles", articleId);
       toast.success("Article deleted", { description: articleTitle });
 
-      router.push(companyId ? `/articles?companyId=${encodeURIComponent(companyId)}` : "/articles");
       router.refresh();
+      router.push(companyId ? `/articles?companyId=${encodeURIComponent(companyId)}` : "/articles");
     } catch (error) {
       console.error("Delete article error:", error);
       toast.error("Couldn't delete the article", { description: describeError(error) });

@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/app-link";
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Check, Link2, MoreHorizontal, Pencil, Printer, Star } from "lucide-react";
 import Dropdown from "@/components/dropdown";

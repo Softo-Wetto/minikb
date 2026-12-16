@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/app-link";
 import { AlertCircle, CheckCircle2 } from "lucide-react";
 import AdminSettingsForm from "@/components/admin-settings-form";
 import AdminUserManagement from "@/components/admin-user-management";

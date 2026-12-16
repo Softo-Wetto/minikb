@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
+import { useRouter } from "next/navigation";
+import Link from "@/components/app-link";
 import { LayoutTemplate, Pencil, Trash2 } from "lucide-react";
 import { confirmDialog, toast } from "@/components/feedback";
 import { EmptyState } from "@/components/ui";
@@ -16,6 +17,7 @@ export default function ArticleTemplateManager({
   templates: ArticleTemplate[];
   canDelete: boolean;
 }) {
+  const router = useRouter();
   const [items, setItems] = useState(templates);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [savingId, setSavingId] = useState<string | null>(null);
@@ -38,6 +40,7 @@ export default function ArticleTemplateManager({
       });
       setItems((current) => current.map((item) => (item.id === template.id ? updated : item)));
       setEditingId(null);
+      router.refresh();
       toast.success("Template updated");
     } catch (error) {
       toast.error("Couldn't update the template", { description: describeError(error) });
@@ -59,6 +62,7 @@ export default function ArticleTemplateManager({
     try {
       await deleteRecord("article_templates", template.id);
       setItems((current) => current.filter((item) => item.id !== template.id));
+      router.refresh();
       toast.success("Template deleted");
     } catch (error) {
       toast.error("Couldn't delete the template", { description: describeError(error) });

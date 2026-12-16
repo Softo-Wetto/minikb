@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
 
 function source(path: string) {
@@ -131,4 +131,34 @@ test("uses client routing after successful record saves", () => {
     assert.match(form, /useRouter/);
     assert.doesNotMatch(form, /window\.location\.href = `\/(?:articles|assets)/);
   }
+});
+
+test("loads pages ahead of time only for links someone is about to open", () => {
+  const components = new URL("../", import.meta.url);
+  const files = readdirSync(components, { recursive: true, encoding: "utf8" })
+    .filter((file) => file.endsWith(".tsx") && !file.endsWith("app-link.tsx"));
+
+  // next/link preloads every link on screen, which tripped the site's rate limit.
+  for (const file of files) {
+    assert.doesNotMatch(readFileSync(new URL(file.replaceAll("\\", "/"), components), "utf8"), /from "next\/link"/, file);
+  }
+  assert.match(source("../components/app-link.tsx"), /prefetch=\{prefetch \?\? wanted\}/);
+});
+
+test("runs the server next to the database", () => {
+  assert.match(source("../../wrangler.jsonc"), /"placement":\s*\{\s*"region":\s*"aws:eu-central-1"/);
+});
+
+test("clears pages loaded ahead of time before showing a saved record", () => {
+  for (const path of ["new-article-form", "edit-article-form", "asset-form", "company-form", "delete-article-button"]) {
+    const form = source(`../components/${path}.tsx`);
+    const pushes = form.match(/router\.push\(/g)?.length ?? 0;
+    assert.ok(pushes > 0, path);
+    assert.equal(form.match(/router\.refresh\(\);\s*router\.push\(/g)?.length, pushes, path);
+  }
+});
+
+test("a connection problem doesn't sign anyone out", () => {
+  const server = source("./pocketbase/server.ts");
+  assert.match(server, /if \(status && status < 500 && status !== 429\) return null;\s*if \(attempt === 2\) throw error;/);
 });

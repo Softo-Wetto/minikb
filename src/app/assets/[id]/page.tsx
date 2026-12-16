@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/app-link";
 import { ArrowLeft, Pencil, Server } from "lucide-react";
 import AttachmentManager from "@/components/attachment-manager";
 import CopyButton from "@/components/copy-button";
@@ -7,10 +7,11 @@ import { companyWorkspaceHref } from "@/lib/client-workspace";
 import { settleConcurrent } from "@/lib/concurrent-loaders";
 import {
   equalsFilter,
+  findRecord,
   getRecord,
   getRecords,
 } from "@/lib/pocketbase/server";
-import { requireUser } from "@/lib/auth";
+import { loadWithUser, requireUser } from "@/lib/auth";
 import { canEdit } from "@/lib/roles";
 import { assetTypeLabel, formatDate } from "@/lib/utils";
 import type { Asset, Attachment, Company, Json } from "@/types/database";
@@ -33,16 +34,8 @@ export default async function AssetPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const profile = await requireUser();
-
   const { id } = await params;
-  let asset: Asset | null = null;
-
-  try {
-    asset = await getRecord<Asset>("assets", id);
-  } catch {
-    asset = null;
-  }
+  const [profile, asset] = await loadWithUser(requireUser, () => findRecord<Asset>("assets", id));
 
   if (!asset) {
     return (
@@ -66,6 +59,7 @@ export default async function AssetPage({
     () => getRecords<Attachment>("attachments", {
       filter: equalsFilter("asset_id", asset.id),
       sort: "-created_at",
+      perPage: 1000,
     }),
   ]);
 

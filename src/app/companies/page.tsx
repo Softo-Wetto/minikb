@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/app-link";
 import { Building2, Plus, Search, X } from "lucide-react";
 import CompanyAvatar from "@/components/company-avatar";
 import FilterForm from "@/components/filter-form";
@@ -6,7 +6,7 @@ import { EmptyState, Notice, PageHeader } from "@/components/ui";
 import { settleConcurrent } from "@/lib/concurrent-loaders";
 import { getCompanyWebsiteHostname } from "@/lib/company-branding";
 import { getRecords } from "@/lib/pocketbase/server";
-import { requireUser } from "@/lib/auth";
+import { loadWithUser, requireUser } from "@/lib/auth";
 import { canEdit } from "@/lib/roles";
 import { formatRelativeDate } from "@/lib/utils";
 import type { Company, RawPocketBaseRecord } from "@/types/database";
@@ -34,10 +34,9 @@ export default async function CompaniesPage({
 }: {
   searchParams: Promise<{ q?: string; status?: string; sort?: string }>;
 }) {
-  const profile = await requireUser();
   const { q = "", status = "", sort = "name" } = await searchParams;
 
-  const [companyResult, articleResult, assetResult] = await settleConcurrent([
+  const [profile, [companyResult, articleResult, assetResult]] = await loadWithUser(requireUser, () => settleConcurrent([
     () => getRecords<Company>("companies", {
       fields: "id,name,website,description,updated_at,created_at",
       sort: sort === "recent" ? "-updated_at" : "name",
@@ -52,7 +51,7 @@ export default async function CompaniesPage({
       filter: 'company_id != ""',
       perPage: 500,
     }),
-  ]);
+  ]));
 
   const companies = companyResult.status === "fulfilled" ? companyResult.value.items : [];
   const articleCounts = articleResult.status === "fulfilled"

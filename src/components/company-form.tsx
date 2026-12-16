@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/app-link";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import CompanyAvatar from "@/components/company-avatar";
@@ -67,8 +67,8 @@ export default function CompanyForm({ mode, company }: CompanyFormProps) {
       if (isEdit && company) {
         await updateRecord("companies", company.id, payload);
         toast.success("Client saved");
-        router.push(`/companies/${company.id}`);
         router.refresh();
+        router.push(`/companies/${company.id}`);
         return;
       }
 
@@ -79,8 +79,8 @@ export default function CompanyForm({ mode, company }: CompanyFormProps) {
       });
 
       toast.success("Client created");
-      router.push(`/companies/${record.id}`);
       router.refresh();
+      router.push(`/companies/${record.id}`);
     } catch (error) {
       toast.error(isEdit ? "Couldn't save the client" : "Couldn't create the client", {
         description: describeError(error),

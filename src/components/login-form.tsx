@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Eye, EyeOff, Loader2 } from "lucide-react";
+import { ArrowBigUp, Eye, EyeOff, Loader2 } from "lucide-react";
 import { Notice } from "@/components/ui";
 import { describeError } from "@/lib/errors";
 import { signInWithPassword } from "@/lib/pocketbase/client";
@@ -15,6 +15,11 @@ export default function LoginForm() {
   const [message, setMessage] = useState("");
   const [attempt, setAttempt] = useState(0);
   const [showPassword, setShowPassword] = useState(false);
+  const [capsLock, setCapsLock] = useState(false);
+
+  function checkCapsLock(event: React.KeyboardEvent) {
+    setCapsLock(event.getModifierState("CapsLock"));
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -39,12 +44,12 @@ export default function LoginForm() {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="mt-8 space-y-4">
+    <form onSubmit={handleSubmit} aria-busy={loading} className="mt-8 space-y-5">
       <div>
         <label className="label" htmlFor="login-email">Email</label>
         <input
           id="login-email"
-          className="field"
+          className="field field-lg"
           type="email"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
@@ -59,23 +64,33 @@ export default function LoginForm() {
         <div className="relative">
           <input
             id="login-password"
-            className="field pr-11"
+            className="field field-lg pr-12"
             type={showPassword ? "text" : "password"}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
+            onKeyDown={checkCapsLock}
+            onKeyUp={checkCapsLock}
+            onBlur={() => setCapsLock(false)}
             autoComplete="current-password"
+            aria-describedby={capsLock ? "login-caps-lock" : undefined}
             required
           />
           <button
             type="button"
             onClick={() => setShowPassword((value) => !value)}
-            className="btn btn-ghost btn-icon btn-sm absolute right-1 top-1/2 -translate-y-1/2 text-fg-3"
+            className="btn btn-ghost btn-icon btn-sm absolute right-1.5 top-1/2 -translate-y-1/2 text-fg-3"
             aria-label={showPassword ? "Hide password" : "Show password"}
             title={showPassword ? "Hide password" : "Show password"}
           >
             {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
           </button>
         </div>
+        {capsLock && (
+          <p id="login-caps-lock" className="mt-2 flex items-center gap-1.5 text-sm text-amber-300">
+            <ArrowBigUp className="h-4 w-4" />
+            Caps Lock is on
+          </p>
+        )}
       </div>
 
       {message && (

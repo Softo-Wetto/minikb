@@ -1,14 +1,6 @@
 "use client";
 
-import {
-  useCallback,
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
-import { createPortal } from "react-dom";
+import { useEffect, useRef, useState } from "react";
 import {
   EditorContent,
   NodeViewWrapper,
@@ -42,17 +34,9 @@ import {
   AlignLeft,
   AlignRight,
   Bold,
-  BookMarked,
   Captions,
-  ChevronDown,
-  CircleCheck,
-  CircleSlash,
   Code,
-  Columns3,
-  ExternalLink,
   Highlighter,
-  Image as ImageIcon,
-  Info,
   Italic,
   Link as LinkIcon,
   List,
@@ -60,32 +44,32 @@ import {
   ListTodo,
   Maximize2,
   Minimize2,
-  Minus,
-  PanelTop,
-  Quote,
+  Plus,
   Redo2,
   RemoveFormatting,
   RotateCcw,
-  Rows3,
-  Search,
-  ShieldAlert,
-  SquareCode,
   Strikethrough,
   Subscript as SubscriptIcon,
   Superscript as SuperscriptIcon,
   Table as TableIcon,
-  TableCellsMerge,
-  TableColumnsSplit,
-  TableRowsSplit,
   Trash2,
-  TriangleAlert,
   Underline as UnderlineIcon,
   Undo2,
-  Unlink,
-  Upload,
   Type,
 } from "lucide-react";
-import { placeEditorPopover } from "@/lib/editor-toolbar";
+import {
+  ColorPanel,
+  InsertButtons,
+  InsertPanel,
+  LinkPanel,
+  MenuDivider,
+  MenuItem,
+  Popover,
+  TablePanel,
+  ToolbarButton,
+  ToolbarRow,
+  type ToolGroup,
+} from "@/components/editor-toolbar-parts";
 import { promptDialog } from "@/components/feedback";
 
 type Props = {
@@ -129,31 +113,27 @@ const BULLET_LIST_STYLES = [
   { label: "Square", value: "square" },
 ];
 
+/** Each option is drawn at roughly the size it gives the text. */
 const HEADING_OPTIONS = [
-  { label: "Paragraph", value: "paragraph", description: "Normal text" },
-  { label: "H1", value: "1", description: "Page heading" },
-  { label: "H2", value: "2", description: "Section heading" },
-  { label: "H3", value: "3", description: "Subsection heading" },
-  { label: "H4", value: "4", description: "Small heading" },
-  { label: "H5", value: "5", description: "Tiny heading" },
+  { label: "Paragraph", value: "paragraph", preview: "text-[0.9375rem]" },
+  { label: "Heading 1", value: "1", preview: "text-[1.375rem] font-semibold leading-tight" },
+  { label: "Heading 2", value: "2", preview: "text-[1.1875rem] font-semibold leading-tight" },
+  { label: "Heading 3", value: "3", preview: "text-[1.0625rem] font-semibold leading-tight" },
+  { label: "Heading 4", value: "4", preview: "text-[0.9375rem] font-semibold leading-tight" },
+  { label: "Heading 5", value: "5", preview: "text-sm font-semibold leading-tight text-fg-2" },
 ] as const;
 
 const ALIGN_OPTIONS = [
-  { value: "left", label: "Align left", icon: AlignLeft },
-  { value: "center", label: "Align center", icon: AlignCenter },
-  { value: "right", label: "Align right", icon: AlignRight },
-  { value: "justify", label: "Justify", icon: AlignJustify },
+  { value: "left", label: "Align left", icon: AlignLeft, shortcut: "Ctrl+Shift+L" },
+  { value: "center", label: "Align center", icon: AlignCenter, shortcut: "Ctrl+Shift+E" },
+  { value: "right", label: "Align right", icon: AlignRight, shortcut: "Ctrl+Shift+R" },
+  { value: "justify", label: "Justify", icon: AlignJustify, shortcut: "Ctrl+Shift+J" },
 ] as const;
 
 type HeadingValue = (typeof HEADING_OPTIONS)[number]["value"];
 type AlignValue = (typeof ALIGN_OPTIONS)[number]["value"];
 /** Each value needs a matching `.kb-callout-<type>` rule in globals.css. */
 type CalloutType = "info" | "success" | "warning" | "danger";
-
-type ColorOption = {
-  label: string;
-  value: string;
-};
 
 type ImageAlign = "left" | "center" | "right";
 
@@ -529,524 +509,6 @@ const Callout = Node.create({
   },
 });
 
-function ToolbarButton({
-  onClick,
-  active,
-  disabled,
-  title,
-  children,
-}: {
-  onClick: () => void;
-  active?: boolean;
-  disabled?: boolean;
-  title: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      // Keep the editor selection intact when the toolbar is clicked.
-      onMouseDown={(event) => event.preventDefault()}
-      disabled={disabled}
-      title={title}
-      aria-label={title}
-      aria-pressed={active}
-      className="kb-toolbar-button"
-    >
-      {children}
-    </button>
-  );
-}
-
-function ToolbarGroup({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div role="group" aria-label={label} className="kb-toolbar-group">
-      {children}
-    </div>
-  );
-}
-
-function MenuItem({
-  onClick,
-  active,
-  disabled,
-  children,
-  hint,
-}: {
-  onClick: () => void;
-  active?: boolean;
-  disabled?: boolean;
-  children: React.ReactNode;
-  hint?: React.ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      onMouseDown={(event) => event.preventDefault()}
-      disabled={disabled}
-      aria-pressed={active}
-      className={`flex w-full items-center justify-between gap-3 rounded-md px-2.5 py-1.5 text-left text-sm transition-colors hover:bg-surface-3 disabled:cursor-not-allowed disabled:opacity-35 ${
-        active ? "text-accent-fg" : "text-fg"
-      }`}
-    >
-      <span className="flex items-center gap-2">{children}</span>
-      {hint ? <span className="text-[13px] text-fg-3">{hint}</span> : null}
-    </button>
-  );
-}
-
-/**
- * Dropdown panel rendered into a portal.
- *
- * The toolbar is a sticky, horizontally constrained strip, so an absolutely
- * positioned panel gets clipped by its scroll/overflow context and looks like
- * "nothing opens". Portalling to <body> with fixed coordinates avoids that
- * entirely, and gives us outside-click/Escape handling in one place.
- */
-function Popover({
-  title,
-  trigger,
-  active,
-  disabled,
-  triggerClassName,
-  panelClassName = "w-56",
-  children,
-}: {
-  title: string;
-  trigger: React.ReactNode;
-  active?: boolean;
-  disabled?: boolean;
-  triggerClassName?: string;
-  panelClassName?: string;
-  children: (close: () => void) => React.ReactNode;
-}) {
-  const [open, setOpen] = useState(false);
-  const [coords, setCoords] = useState<ReturnType<typeof placeEditorPopover> | null>(null);
-  const panelId = useId();
-  const focusOnOpen = useRef(false);
-  const triggerRef = useRef<HTMLButtonElement | null>(null);
-  const panelRef = useRef<HTMLDivElement | null>(null);
-
-  const place = useCallback(() => {
-    const anchor = triggerRef.current;
-    const panel = panelRef.current;
-    if (!anchor || !panel) return;
-
-    const rect = anchor.getBoundingClientRect();
-    setCoords(placeEditorPopover(
-      rect,
-      { width: panel.offsetWidth, height: Math.max(panel.offsetHeight, panel.scrollHeight) },
-      { width: window.innerWidth, height: window.innerHeight },
-    ));
-  }, []);
-
-  useLayoutEffect(() => {
-    if (!open) return;
-    place();
-  }, [open, place]);
-
-  useLayoutEffect(() => {
-    if (open && coords && focusOnOpen.current) {
-      panelRef.current?.querySelector<HTMLElement>(
-        'input:not([type="color"]), button:not(:disabled), a[href]',
-      )?.focus({ preventScroll: true });
-      focusOnOpen.current = false;
-    }
-  }, [open, coords]);
-
-  useEffect(() => {
-    if (!open) return;
-
-    const onPointerDown = (event: PointerEvent) => {
-      const target = event.target as globalThis.Node | null;
-      if (!target) return;
-      if (panelRef.current?.contains(target) || triggerRef.current?.contains(target)) return;
-      setOpen(false);
-    };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      event.preventDefault();
-      event.stopPropagation();
-      setOpen(false);
-      triggerRef.current?.focus({ preventScroll: true });
-    };
-    const reposition = () => {
-      const rect = triggerRef.current?.getBoundingClientRect();
-      if (rect && (rect.bottom < 0 || rect.top > window.innerHeight)) {
-        setOpen(false);
-      } else {
-        place();
-      }
-    };
-
-    window.addEventListener("pointerdown", onPointerDown, true);
-    window.addEventListener("keydown", onKeyDown, true);
-    window.addEventListener("resize", reposition);
-    window.addEventListener("scroll", reposition, true);
-
-    return () => {
-      window.removeEventListener("pointerdown", onPointerDown, true);
-      window.removeEventListener("keydown", onKeyDown, true);
-      window.removeEventListener("resize", reposition);
-      window.removeEventListener("scroll", reposition, true);
-    };
-  }, [open, place]);
-
-  return (
-    <>
-      <button
-        ref={triggerRef}
-        type="button"
-        title={title}
-        aria-label={title}
-        aria-haspopup="dialog"
-        aria-controls={open ? panelId : undefined}
-        aria-expanded={open}
-        disabled={disabled}
-        onMouseDown={(event) => event.preventDefault()}
-        onBlur={(event) => {
-          const next = event.relatedTarget as globalThis.Node | null;
-          if (next && !panelRef.current?.contains(next)) setOpen(false);
-        }}
-        onKeyDown={(event) => {
-          if (event.key !== "ArrowDown") return;
-          event.preventDefault();
-          focusOnOpen.current = true;
-          if (open) {
-            place();
-          } else {
-            setCoords(null);
-            setOpen(true);
-          }
-        }}
-        onClick={(event) => {
-          // Drop stale coordinates so a reopened panel is never painted at its
-          // previous position before the layout effect re-measures it.
-          setCoords(null);
-          focusOnOpen.current = event.detail === 0;
-          setOpen((value) => !value);
-        }}
-        data-active={active ? "true" : undefined}
-        className={`kb-toolbar-button ${trigger ? "" : "kb-toolbar-chevron"} ${triggerClassName || ""}`}
-      >
-        {trigger}
-        <ChevronDown
-          className={`h-3.5 w-3.5 shrink-0 opacity-60 transition-transform ${open ? "rotate-180" : ""}`}
-        />
-      </button>
-
-      {open &&
-        createPortal(
-          <div
-            ref={panelRef}
-            id={panelId}
-            role="dialog"
-            aria-label={title}
-            onBlur={(event) => {
-              const next = event.relatedTarget as globalThis.Node | null;
-              if (next && !event.currentTarget.contains(next) && !triggerRef.current?.contains(next)) {
-                setOpen(false);
-              }
-            }}
-            onKeyDown={(event) => {
-              if ((event.target as HTMLElement).matches("input, textarea, select")) return;
-              if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
-              const controls = Array.from(event.currentTarget.querySelectorAll<HTMLElement>(
-                'button:not(:disabled), a[href]',
-              ));
-              if (!controls.length) return;
-              event.preventDefault();
-              const index = controls.indexOf(document.activeElement as HTMLElement);
-              const next = event.key === "Home" ? 0
-                : event.key === "End" ? controls.length - 1
-                : (index + (event.key === "ArrowUp" ? -1 : 1) + controls.length) % controls.length;
-              controls[next]?.focus({ preventScroll: true });
-              controls[next]?.scrollIntoView({ block: "nearest", inline: "nearest" });
-            }}
-            style={{
-              top: coords?.top ?? 0,
-              left: coords?.left ?? 0,
-              maxHeight: coords?.maxHeight,
-              maxWidth: "calc(100vw - 16px)",
-              visibility: coords ? "visible" : "hidden",
-            }}
-            className={`kb-editor-popover fixed z-[100] overflow-y-auto rounded-[0.625rem] border border-line-2 bg-surface-2 p-1.5 shadow-[0_16px_40px_rgba(0,0,0,0.45)] ${panelClassName}`}
-          >
-            {children(() => setOpen(false))}
-          </div>,
-          document.body
-        )}
-    </>
-  );
-}
-
-function ColorPanel({
-  colors,
-  label,
-  allowCustom,
-  onClear,
-  onSelect,
-  onCustomSelect,
-  swatchShape,
-  close,
-  selectedColor,
-}: {
-  colors: ColorOption[];
-  label: string;
-  allowCustom?: boolean;
-  onClear: () => void;
-  onSelect: (value: string) => void;
-  onCustomSelect: (value: string) => void;
-  swatchShape: string;
-  close: () => void;
-  selectedColor?: string | null;
-}) {
-  return (
-    <div>
-      <button
-        type="button"
-        onMouseDown={(event) => event.preventDefault()}
-        onClick={() => {
-          onClear();
-          close();
-        }}
-        className="mb-1.5 flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] text-fg-2 transition-colors hover:bg-surface-3 hover:text-fg"
-      >
-        <CircleSlash className="h-3.5 w-3.5" />
-        Clear {label.toLowerCase()}
-      </button>
-      <div className="grid grid-cols-3 gap-1">
-        {colors.map((color) => (
-          <button
-            key={color.value}
-            type="button"
-            title={color.label}
-            aria-label={color.label}
-            aria-pressed={selectedColor === color.value}
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={() => {
-              onSelect(color.value);
-              close();
-            }}
-            className={`flex items-center justify-center rounded-md border p-2 transition-colors hover:bg-surface-3 ${selectedColor === color.value ? "border-accent-fg bg-surface-3" : "border-transparent"}`}
-          >
-            <span
-              className={`h-5 w-5 border border-white/15 ${swatchShape}`}
-              style={{ backgroundColor: color.value }}
-            />
-          </button>
-        ))}
-      </div>
-      {allowCustom && (
-        <label className="mt-1.5 flex items-center justify-between gap-2 rounded-md px-2 py-1.5 text-[13px] text-fg-2 hover:bg-surface-3">
-          Custom
-          <input
-            type="color"
-            aria-label={`Custom ${label.toLowerCase()}`}
-            value={selectedColor?.match(/^#[0-9a-f]{6}$/i) ? selectedColor : "#ffffff"}
-            onChange={(event) => onCustomSelect(event.target.value)}
-            className="h-6 w-10 cursor-pointer rounded border border-line-2 bg-transparent"
-          />
-        </label>
-      )}
-    </div>
-  );
-}
-
-function LinkPanel({
-  initialHref,
-  onApply,
-  onRemove,
-  close,
-}: {
-  initialHref: string;
-  onApply: (href: string) => void;
-  onRemove: () => void;
-  close: () => void;
-}) {
-  const [href, setHref] = useState(initialHref);
-  const inputRef = useRef<HTMLInputElement | null>(null);
-
-  useEffect(() => {
-    inputRef.current?.focus();
-    inputRef.current?.select();
-  }, []);
-
-  function apply() {
-    const trimmed = href.trim();
-    if (!trimmed) {
-      onRemove();
-    } else {
-      onApply(trimmed);
-    }
-    close();
-  }
-
-  return (
-    <div className="space-y-2">
-      <input
-        ref={inputRef}
-        value={href}
-        onChange={(event) => setHref(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key === "Enter") {
-            event.preventDefault();
-            apply();
-          }
-        }}
-        placeholder="https://example.com"
-        aria-label="Link URL"
-        className="field field-sm"
-      />
-      <div className="flex items-center gap-2">
-        <button
-          type="button"
-          onClick={apply}
-          className="btn btn-primary btn-sm flex-1"
-        >
-          Apply
-        </button>
-        {initialHref && (
-          <>
-            <a
-              href={initialHref}
-              target="_blank"
-              rel="noreferrer"
-              title="Open link in a new tab"
-              aria-label="Open link in a new tab"
-              className="btn btn-secondary btn-icon btn-sm"
-            >
-              <ExternalLink className="h-3.5 w-3.5" />
-            </a>
-            <button
-              type="button"
-              title="Remove link"
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={() => {
-                onRemove();
-                close();
-              }}
-              aria-label="Remove link"
-              className="btn btn-secondary btn-icon btn-sm hover:text-red-300"
-            >
-              <Unlink className="h-3.5 w-3.5" />
-            </button>
-          </>
-        )}
-      </div>
-    </div>
-  );
-}
-
-function ArticleLinkPanel({
-  articles,
-  onSelect,
-  close,
-}: {
-  articles: Array<{ id: string; title: string }>;
-  onSelect: (id: string) => void;
-  close: () => void;
-}) {
-  const [query, setQuery] = useState("");
-  const inputRef = useRef<HTMLInputElement | null>(null);
-
-  useEffect(() => {
-    inputRef.current?.focus();
-  }, []);
-
-  const term = query.trim().toLowerCase();
-  const matches = term
-    ? articles.filter((article) => article.title.toLowerCase().includes(term))
-    : articles;
-
-  return (
-    <div className="space-y-2">
-      <div className="flex h-[2.125rem] items-center gap-2 rounded-lg border border-line-2 bg-field px-2.5 focus-within:border-accent-fg">
-        <Search className="h-3.5 w-3.5 shrink-0 text-fg-3" />
-        <input
-          ref={inputRef}
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder="Search articles"
-          aria-label="Search articles"
-          className="w-full bg-transparent text-sm text-fg outline-none placeholder:text-fg-3"
-        />
-      </div>
-      <div className="max-h-64 space-y-0.5 overflow-y-auto">
-        {matches.length === 0 && (
-          <p className="px-2 py-3 text-[13px] text-fg-3">No matching articles.</p>
-        )}
-        {matches.slice(0, 60).map((article) => (
-          <button
-            key={article.id}
-            type="button"
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={() => {
-              onSelect(article.id);
-              close();
-            }}
-            className="block w-full truncate rounded-md px-2.5 py-1.5 text-left text-sm text-fg transition-colors hover:bg-surface-3 focus-visible:bg-surface-3"
-          >
-            {article.title}
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function ImageUrlPanel({
-  onInsertUrl,
-  close,
-}: {
-  onInsertUrl: (url: string) => void;
-  close: () => void;
-}) {
-  const [url, setUrl] = useState("");
-  const inputRef = useRef<HTMLInputElement | null>(null);
-
-  useEffect(() => {
-    inputRef.current?.focus();
-  }, []);
-
-  function insert() {
-    if (!url.trim()) return;
-    onInsertUrl(url.trim());
-    close();
-  }
-
-  return (
-    <div className="space-y-2">
-      <input
-        ref={inputRef}
-        value={url}
-        onChange={(event) => setUrl(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key !== "Enter") return;
-          event.preventDefault();
-          insert();
-        }}
-        placeholder="https://example.com/diagram.png"
-        aria-label="Image URL"
-        className="field field-sm"
-      />
-      <button
-        type="button"
-        onMouseDown={(event) => event.preventDefault()}
-        onClick={insert}
-        className="btn btn-primary btn-sm w-full"
-      >
-        Insert image
-      </button>
-      <p className="px-1 text-[13px] leading-snug text-fg-3">
-        You can also paste or drag an image straight into the document.
-      </p>
-    </div>
-  );
-}
-
 /** Everything the toolbar needs to render, derived from the editor's state. */
 function readToolbarState(editor: Editor) {
   const heading: HeadingValue =
@@ -1199,7 +661,7 @@ export default function RichTextEditor({ value, onChange, articleOptions = [] }:
   if (!editor) {
     return (
       <div className="kb-rich-editor rounded-xl border border-line" role="status">
-        <div className="h-[5.25rem] rounded-t-xl border-b border-line bg-surface" />
+        <div className="h-[2.8125rem] rounded-t-xl border-b border-line bg-surface" />
         <p className="min-h-[520px] px-5 py-5 text-fg-3 sm:px-8 sm:py-7">Loading editor…</p>
       </div>
     );
@@ -1314,6 +776,401 @@ export default function RichTextEditor({ value, onChange, articleOptions = [] }:
   const activeHeadingLabel =
     HEADING_OPTIONS.find((option) => option.value === state.heading)?.label || "Paragraph";
 
+  const moreFormatting = state.strike || state.subscript || state.superscript;
+  const insideBlock = state.blockquote || state.codeBlock || Boolean(state.calloutType);
+
+  const insertProps = {
+    editor: safeEditor,
+    blockquote: state.blockquote,
+    codeBlock: state.codeBlock,
+    calloutType: state.calloutType,
+    onChooseImage: () => imageInputRef.current?.click(),
+    onInsertImageUrl: addImageUrl,
+  };
+
+  const toolGroups: ToolGroup[] = [
+    {
+      id: "history",
+      label: "Undo and redo",
+      priority: 3,
+      content: (
+        <>
+          <ToolbarButton
+            title="Undo (Ctrl+Z)"
+            disabled={!state.canUndo}
+            onClick={() => safeEditor.chain().focus().undo().run()}
+          >
+            <Undo2 />
+          </ToolbarButton>
+          <ToolbarButton
+            title="Redo (Ctrl+Shift+Z)"
+            disabled={!state.canRedo}
+            onClick={() => safeEditor.chain().focus().redo().run()}
+          >
+            <Redo2 />
+          </ToolbarButton>
+        </>
+      ),
+    },
+    {
+      id: "style",
+      label: "Text style",
+      priority: 6,
+      active: state.heading !== "paragraph",
+      content: (
+        <Popover
+          title="Text style"
+          active={state.heading !== "paragraph"}
+          triggerClassName="kb-toolbar-select"
+          trigger={<span>{activeHeadingLabel}</span>}
+          panelClassName="w-64"
+        >
+          {(close) => HEADING_OPTIONS.map((option) => (
+            <MenuItem
+              key={option.value}
+              active={state.heading === option.value}
+              hint={`Ctrl+Alt+${option.value === "paragraph" ? 0 : option.value}`}
+              onClick={() => {
+                setHeadingValue(option.value);
+                close();
+              }}
+            >
+              <span className={option.preview}>{option.label}</span>
+            </MenuItem>
+          ))}
+        </Popover>
+      ),
+    },
+    {
+      id: "format",
+      label: "Formatting",
+      priority: 8,
+      active: state.bold || state.italic || state.underline || state.code || moreFormatting,
+      content: (
+        <>
+          <ToolbarButton
+            title="Bold (Ctrl+B)"
+            active={state.bold}
+            onClick={() => safeEditor.chain().focus().toggleBold().run()}
+          >
+            <Bold />
+          </ToolbarButton>
+          <ToolbarButton
+            title="Italic (Ctrl+I)"
+            active={state.italic}
+            onClick={() => safeEditor.chain().focus().toggleItalic().run()}
+          >
+            <Italic />
+          </ToolbarButton>
+          <ToolbarButton
+            title="Underline (Ctrl+U)"
+            active={state.underline}
+            onClick={() => safeEditor.chain().focus().toggleUnderline().run()}
+          >
+            <UnderlineIcon />
+          </ToolbarButton>
+          <ToolbarButton
+            title="Inline code (Ctrl+E)"
+            active={state.code}
+            onClick={() => safeEditor.chain().focus().toggleCode().run()}
+          >
+            <Code />
+          </ToolbarButton>
+          <Popover title="More formatting" active={moreFormatting} trigger={null} panelClassName="w-60">
+            {(close) => (
+              <>
+                <MenuItem
+                  active={state.strike}
+                  hint="Ctrl+Shift+S"
+                  onClick={() => {
+                    safeEditor.chain().focus().toggleStrike().run();
+                    close();
+                  }}
+                >
+                  <Strikethrough className="h-4 w-4 text-fg-3" />
+                  Strikethrough
+                </MenuItem>
+                <MenuItem
+                  active={state.subscript}
+                  hint="Ctrl+,"
+                  onClick={() => {
+                    safeEditor.chain().focus().toggleSubscript().run();
+                    close();
+                  }}
+                >
+                  <SubscriptIcon className="h-4 w-4 text-fg-3" />
+                  Subscript
+                </MenuItem>
+                <MenuItem
+                  active={state.superscript}
+                  hint="Ctrl+."
+                  onClick={() => {
+                    safeEditor.chain().focus().toggleSuperscript().run();
+                    close();
+                  }}
+                >
+                  <SuperscriptIcon className="h-4 w-4 text-fg-3" />
+                  Superscript
+                </MenuItem>
+                <MenuDivider />
+                <MenuItem
+                  onClick={() => {
+                    safeEditor.chain().focus().unsetAllMarks().run();
+                    close();
+                  }}
+                >
+                  <RemoveFormatting className="h-4 w-4 text-fg-3" />
+                  Clear formatting
+                </MenuItem>
+              </>
+            )}
+          </Popover>
+        </>
+      ),
+    },
+    {
+      id: "color",
+      label: "Color and highlight",
+      priority: 2,
+      active: Boolean(state.textColor) || state.highlight,
+      content: (
+        <>
+          <Popover
+            title="Text color"
+            hideCaret
+            active={Boolean(state.textColor)}
+            trigger={
+              <span className="relative inline-flex">
+                <Type />
+                <span
+                  aria-hidden
+                  className="absolute -bottom-1 left-0 h-[3px] w-4 rounded-full"
+                  style={{ backgroundColor: state.textColor || "#a1a1aa" }}
+                />
+              </span>
+            }
+            panelClassName="w-52"
+          >
+            {(close) => (
+              <ColorPanel
+                colors={TEXT_COLORS}
+                label="Text color"
+                selectedColor={state.textColor}
+                allowCustom
+                swatchShape="rounded-full"
+                close={close}
+                onClear={() => safeEditor.chain().focus().unsetColor().run()}
+                onSelect={(color) => safeEditor.chain().focus().setColor(color).run()}
+                onCustomSelect={(color) => safeEditor.chain().setColor(color).run()}
+              />
+            )}
+          </Popover>
+          <Popover
+            title="Highlight"
+            hideCaret
+            active={state.highlight}
+            trigger={
+              <span className="relative inline-flex">
+                <Highlighter />
+                <span
+                  aria-hidden
+                  className="absolute -bottom-1 left-0 h-[3px] w-4 rounded-full"
+                  style={{ backgroundColor: state.highlightColor || "#fde68a" }}
+                />
+              </span>
+            }
+            panelClassName="w-52"
+          >
+            {(close) => (
+              <ColorPanel
+                colors={HIGHLIGHT_COLORS}
+                label="Highlight"
+                selectedColor={state.highlightColor}
+                allowCustom
+                swatchShape="rounded"
+                close={close}
+                onClear={() => safeEditor.chain().focus().unsetHighlight().run()}
+                onSelect={(color) => safeEditor.chain().focus().setHighlight({ color }).run()}
+                onCustomSelect={(color) => safeEditor.chain().setHighlight({ color }).run()}
+              />
+            )}
+          </Popover>
+        </>
+      ),
+    },
+    {
+      id: "lists",
+      label: "Lists",
+      priority: 5,
+      active: state.bulletList || state.orderedList || state.taskList,
+      content: (
+        <>
+          <ToolbarButton
+            title="Bullet list (Ctrl+Shift+8)"
+            active={state.bulletList}
+            onClick={() => safeEditor.chain().focus().toggleBulletList().run()}
+          >
+            <List />
+          </ToolbarButton>
+          <ToolbarButton
+            title="Numbered list (Ctrl+Shift+7)"
+            active={state.orderedList}
+            onClick={() => safeEditor.chain().focus().toggleOrderedList().run()}
+          >
+            <ListOrdered />
+          </ToolbarButton>
+          <ToolbarButton
+            title="Task list (Ctrl+Shift+9)"
+            active={state.taskList}
+            onClick={() => safeEditor.chain().focus().toggleTaskList().run()}
+          >
+            <ListTodo />
+          </ToolbarButton>
+          <Popover title="Bullet and number styles" trigger={null} panelClassName="w-72">
+            {(close) => (
+              <div className="grid grid-cols-2 gap-1.5">
+                <div>
+                  <p className="px-2.5 pb-1 pt-0.5 text-[13px] text-fg-3">Bullets</p>
+                  {BULLET_LIST_STYLES.map((style) => (
+                    <MenuItem
+                      key={style.value}
+                      active={state.bulletList && state.bulletStyle === style.value}
+                      onClick={() => {
+                        setListStyle("bulletList", style.value);
+                        close();
+                      }}
+                    >
+                      {style.label}
+                    </MenuItem>
+                  ))}
+                </div>
+                <div>
+                  <p className="px-2.5 pb-1 pt-0.5 text-[13px] text-fg-3">Numbers</p>
+                  {ORDERED_LIST_STYLES.map((style) => (
+                    <MenuItem
+                      key={style.value}
+                      active={state.orderedList && state.orderedStyle === style.value}
+                      onClick={() => {
+                        setListStyle("orderedList", style.value);
+                        close();
+                      }}
+                    >
+                      {style.label}
+                    </MenuItem>
+                  ))}
+                </div>
+              </div>
+            )}
+          </Popover>
+        </>
+      ),
+    },
+    {
+      id: "align",
+      label: "Alignment",
+      priority: 1,
+      active: state.align !== "left",
+      content: (
+        <Popover
+          title="Text alignment"
+          hideCaret
+          active={state.align !== "left"}
+          trigger={<ActiveAlignIcon />}
+          panelClassName="w-56"
+        >
+          {(close) => ALIGN_OPTIONS.map((option) => {
+            const Icon = option.icon;
+            return (
+              <MenuItem
+                key={option.value}
+                active={state.align === option.value}
+                hint={option.shortcut}
+                onClick={() => {
+                  safeEditor.chain().focus().setTextAlign(option.value).run();
+                  close();
+                }}
+              >
+                <Icon className="h-4 w-4 text-fg-3" />
+                {option.label}
+              </MenuItem>
+            );
+          })}
+        </Popover>
+      ),
+    },
+    {
+      id: "link",
+      label: "Link",
+      priority: 7,
+      active: state.link,
+      content: (
+        <Popover
+          title="Link to a page or article"
+          hideCaret
+          active={state.link}
+          trigger={<LinkIcon />}
+          panelClassName="w-80"
+        >
+          {(close) => (
+            <LinkPanel
+              initialHref={state.linkHref}
+              articles={articleOptions}
+              onApply={applyLink}
+              onSelectArticle={insertArticleLink}
+              onRemove={removeLink}
+              close={close}
+            />
+          )}
+        </Popover>
+      ),
+    },
+    {
+      id: "insert",
+      label: "Insert",
+      priority: 9,
+      active: insideBlock,
+      content: (
+        <Popover
+          title="Insert an image, table, code block or callout"
+          active={insideBlock}
+          trigger={
+            <>
+              <Plus />
+              <span className="kb-toolbar-label">Insert</span>
+            </>
+          }
+          panelClassName="w-72"
+        >
+          {(close) => <InsertPanel {...insertProps} close={close} />}
+        </Popover>
+      ),
+      wide: <InsertButtons {...insertProps} />,
+    },
+    // Only while the cursor is in a table, beside the menu the table came from.
+    ...(state.inTable
+      ? [{
+          id: "table",
+          label: "Table",
+          priority: 10,
+          content: (
+            <Popover
+              title="Change this table"
+              triggerClassName="kb-toolbar-table animate-pop-in"
+              trigger={
+                <>
+                  <TableIcon />
+                  <span className="kb-toolbar-label">Table</span>
+                </>
+              }
+              panelClassName="w-72"
+            >
+              {(close) => <TablePanel editor={safeEditor} close={close} />}
+            </Popover>
+          ),
+        }]
+      : []),
+  ];
+
   return (
     <div className="kb-rich-editor min-w-0 rounded-xl border border-line" data-editor-focus={focusMode ? "true" : undefined}>
       <input
@@ -1345,470 +1202,18 @@ export default function RichTextEditor({ value, onChange, articleOptions = [] }:
           buttons[(index + (event.key === "ArrowRight" ? 1 : -1) + buttons.length) % buttons.length]?.focus({ preventScroll: true });
         }}
       >
-        <div className="kb-toolbar-row flex flex-wrap items-center gap-y-1 py-1.5">
-          <ToolbarGroup label="History">
-            <ToolbarButton
-              title="Undo (Ctrl+Z)"
-              disabled={!state.canUndo}
-              onClick={() => safeEditor.chain().focus().undo().run()}
-            >
-              <Undo2 className="h-4 w-4" />
-            </ToolbarButton>
-
-            <ToolbarButton
-              title="Redo (Ctrl+Shift+Z)"
-              disabled={!state.canRedo}
-              onClick={() => safeEditor.chain().focus().redo().run()}
-            >
-              <Redo2 className="h-4 w-4" />
-            </ToolbarButton>
-
-          </ToolbarGroup>
-          <ToolbarGroup label="Text style">
-
-            <Popover
-              title="Text style"
-              active={state.heading !== "paragraph"}
-              triggerClassName="kb-toolbar-select"
-              trigger={<span>{activeHeadingLabel}</span>}
-            >
-              {(close) => (
-                <>
-                  {HEADING_OPTIONS.map((option) => (
-                    <MenuItem
-                      key={option.value}
-                      active={state.heading === option.value}
-                      hint={option.description}
-                      onClick={() => {
-                        setHeadingValue(option.value);
-                        close();
-                      }}
-                    >
-                      {option.label}
-                    </MenuItem>
-                  ))}
-                </>
-              )}
-            </Popover>
-
-          </ToolbarGroup>
-          <ToolbarGroup label="Text formatting">
-
-            <ToolbarButton
-              title="Bold (Ctrl+B)"
-              active={state.bold}
-              onClick={() => safeEditor.chain().focus().toggleBold().run()}
-            >
-              <Bold className="h-4 w-4" />
-            </ToolbarButton>
-
-            <ToolbarButton
-              title="Italic (Ctrl+I)"
-              active={state.italic}
-              onClick={() => safeEditor.chain().focus().toggleItalic().run()}
-            >
-              <Italic className="h-4 w-4" />
-            </ToolbarButton>
-
-            <ToolbarButton
-              title="Underline (Ctrl+U)"
-              active={state.underline}
-              onClick={() => safeEditor.chain().focus().toggleUnderline().run()}
-            >
-              <UnderlineIcon className="h-4 w-4" />
-            </ToolbarButton>
-
-            <ToolbarButton
-              title="Strikethrough"
-              active={state.strike}
-              onClick={() => safeEditor.chain().focus().toggleStrike().run()}
-            >
-              <Strikethrough className="h-4 w-4" />
-            </ToolbarButton>
-
-            <ToolbarButton
-              title="Subscript"
-              active={state.subscript}
-              onClick={() => safeEditor.chain().focus().toggleSubscript().run()}
-            >
-              <SubscriptIcon className="h-4 w-4" />
-            </ToolbarButton>
-
-            <ToolbarButton
-              title="Superscript"
-              active={state.superscript}
-              onClick={() => safeEditor.chain().focus().toggleSuperscript().run()}
-            >
-              <SuperscriptIcon className="h-4 w-4" />
-            </ToolbarButton>
-
-            <ToolbarButton
-              title="Clear formatting"
-              onClick={() => safeEditor.chain().focus().unsetAllMarks().run()}
-            >
-              <RemoveFormatting className="h-4 w-4" />
-            </ToolbarButton>
-
-          </ToolbarGroup>
-          <ToolbarGroup label="Text and highlight colors">
-
-            <Popover
-              title="Text color"
-              active={Boolean(state.textColor)}
-              trigger={
-                <span className="relative inline-flex">
-                  <Type className="h-4 w-4" />
-                  <span
-                    aria-hidden
-                    className="absolute -bottom-1 left-0 h-1 w-4 rounded-full"
-                    style={{ backgroundColor: state.textColor || "#a1a1aa" }}
-                  />
-                </span>
-              }
-              panelClassName="w-52"
-            >
-              {(close) => (
-                <ColorPanel
-                  colors={TEXT_COLORS}
-                  label="Text color"
-                  selectedColor={state.textColor}
-                  allowCustom
-                  swatchShape="rounded-full"
-                  close={close}
-                  onClear={() => safeEditor.chain().focus().unsetColor().run()}
-                  onSelect={(color) => safeEditor.chain().focus().setColor(color).run()}
-                  onCustomSelect={(color) => safeEditor.chain().setColor(color).run()}
-                />
-              )}
-            </Popover>
-
-            <Popover
-              title="Highlight"
-              active={state.highlight}
-              trigger={
-                <span className="relative inline-flex">
-                  <Highlighter className="h-4 w-4" />
-                  <span aria-hidden className="absolute -bottom-1 left-0 h-1 w-4 rounded-full" style={{ backgroundColor: state.highlightColor || "#fde68a" }} />
-                </span>
-              }
-              panelClassName="w-52"
-            >
-              {(close) => (
-                <ColorPanel
-                  colors={HIGHLIGHT_COLORS}
-                  label="Highlight"
-                  selectedColor={state.highlightColor}
-                  allowCustom
-                  swatchShape="rounded"
-                  close={close}
-                  onClear={() => safeEditor.chain().focus().unsetHighlight().run()}
-                  onSelect={(color) => safeEditor.chain().focus().setHighlight({ color }).run()}
-                  onCustomSelect={(color) => safeEditor.chain().setHighlight({ color }).run()}
-                />
-              )}
-            </Popover>
-
-          </ToolbarGroup>
-          <ToolbarGroup label="Lists">
-
-            <ToolbarButton
-              title="Bullet list"
-              active={state.bulletList}
-              onClick={() => safeEditor.chain().focus().toggleBulletList().run()}
-            >
-              <List className="h-4 w-4" />
-            </ToolbarButton>
-
-            <Popover title="Bullet style" active={state.bulletList} trigger={null} panelClassName="w-44">
-              {(close) => (
-                <>
-                  {BULLET_LIST_STYLES.map((style) => (
-                    <MenuItem
-                      key={style.value}
-                      active={state.bulletList && state.bulletStyle === style.value}
-                      onClick={() => {
-                        setListStyle("bulletList", style.value);
-                        close();
-                      }}
-                    >
-                      {style.label}
-                    </MenuItem>
-                  ))}
-                </>
-              )}
-            </Popover>
-
-            <ToolbarButton
-              title="Numbered list"
-              active={state.orderedList}
-              onClick={() => safeEditor.chain().focus().toggleOrderedList().run()}
-            >
-              <ListOrdered className="h-4 w-4" />
-            </ToolbarButton>
-
-            <Popover
-              title="Numbering style"
-              active={state.orderedList}
-              trigger={null}
-              panelClassName="w-44"
-            >
-              {(close) => (
-                <>
-                  {ORDERED_LIST_STYLES.map((style) => (
-                    <MenuItem
-                      key={style.value}
-                      active={state.orderedList && state.orderedStyle === style.value}
-                      onClick={() => {
-                        setListStyle("orderedList", style.value);
-                        close();
-                      }}
-                    >
-                      {style.label}
-                    </MenuItem>
-                  ))}
-                </>
-              )}
-            </Popover>
-
-            <ToolbarButton
-              title="Task list"
-              active={state.taskList}
-              onClick={() => safeEditor.chain().focus().toggleTaskList().run()}
-            >
-              <ListTodo className="h-4 w-4" />
-            </ToolbarButton>
-
-          </ToolbarGroup>
-          <ToolbarGroup label="Text alignment">
-            <Popover
-              title="Text alignment"
-              active={state.align !== "left"}
-              trigger={<ActiveAlignIcon className="h-4 w-4" />}
-              panelClassName="w-44"
-            >
-              {(close) => (
-                <>
-                  {ALIGN_OPTIONS.map((option) => {
-                    const Icon = option.icon;
-                    return (
-                      <MenuItem
-                        key={option.value}
-                        active={state.align === option.value}
-                        onClick={() => {
-                          safeEditor.chain().focus().setTextAlign(option.value).run();
-                          close();
-                        }}
-                      >
-                        <Icon className="h-4 w-4" />
-                        {option.label}
-                      </MenuItem>
-                    );
-                  })}
-                </>
-              )}
-            </Popover>
-          </ToolbarGroup>
-          <ToolbarGroup label="Links">
-
-            <Popover
-              title="Link"
-              active={state.link}
-              trigger={<LinkIcon className="h-4 w-4" />}
-              panelClassName="w-72"
-            >
-              {(close) => (
-                <LinkPanel
-                  initialHref={state.linkHref}
-                  onApply={applyLink}
-                  onRemove={removeLink}
-                  close={close}
-                />
-              )}
-            </Popover>
-
-            {articleOptions.length > 0 && (
-              <Popover
-                title="Link KB article"
-                trigger={<BookMarked className="h-4 w-4" />}
-                panelClassName="w-72"
-              >
-                {(close) => (
-                  <ArticleLinkPanel
-                    articles={articleOptions}
-                    onSelect={insertArticleLink}
-                    close={close}
-                  />
-                )}
-              </Popover>
-            )}
-
-          </ToolbarGroup>
-          <ToolbarGroup label="Images">
-            <ToolbarButton
-              title="Upload image from computer"
-              onClick={() => imageInputRef.current?.click()}
-            >
-              <Upload className="h-4 w-4" />
-            </ToolbarButton>
-
-            <Popover
-              title="Image from URL"
-              trigger={<ImageIcon className="h-4 w-4" />}
-              panelClassName="w-72"
-            >
-              {(close) => <ImageUrlPanel onInsertUrl={addImageUrl} close={close} />}
-            </Popover>
-
-          </ToolbarGroup>
-          <ToolbarGroup label="Table">
-
-            <ToolbarButton
-              title="Insert Table"
-              onClick={() =>
-                safeEditor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()
-              }
-            >
-              <TableIcon className="h-4 w-4" />
-            </ToolbarButton>
-
-          </ToolbarGroup>
-          <ToolbarGroup label="Document blocks">
-            <ToolbarButton
-              title="Blockquote"
-              active={state.blockquote}
-              onClick={() => safeEditor.chain().focus().toggleBlockquote().run()}
-            >
-              <Quote className="h-4 w-4" />
-            </ToolbarButton>
-
-            <ToolbarButton
-              title="Inline code"
-              active={state.code}
-              onClick={() => safeEditor.chain().focus().toggleCode().run()}
-            >
-              <Code className="h-4 w-4" />
-            </ToolbarButton>
-
-            <ToolbarButton
-              title="Code block"
-              active={state.codeBlock}
-              onClick={() => safeEditor.chain().focus().toggleCodeBlock().run()}
-            >
-              <SquareCode className="h-4 w-4" />
-            </ToolbarButton>
-
-            <ToolbarButton
-              title="Horizontal rule"
-              onClick={() => safeEditor.chain().focus().setHorizontalRule().run()}
-            >
-              <Minus className="h-4 w-4" />
-            </ToolbarButton>
-          </ToolbarGroup>
-          <ToolbarGroup label="Callouts">
-            <ToolbarButton
-              title="Info callout"
-              active={state.calloutType === "info"}
-              onClick={() => safeEditor.chain().focus().toggleCallout({ type: "info" }).run()}
-            >
-              <Info className="h-4 w-4" />
-            </ToolbarButton>
-
-            <ToolbarButton
-              title="Success callout"
-              active={state.calloutType === "success"}
-              onClick={() => safeEditor.chain().focus().toggleCallout({ type: "success" }).run()}
-            >
-              <CircleCheck className="h-4 w-4" />
-            </ToolbarButton>
-
-            <ToolbarButton
-              title="Warning callout"
-              active={state.calloutType === "warning"}
-              onClick={() => safeEditor.chain().focus().toggleCallout({ type: "warning" }).run()}
-            >
-              <TriangleAlert className="h-4 w-4" />
-            </ToolbarButton>
-
-            <ToolbarButton
-              title="Danger callout"
-              active={state.calloutType === "danger"}
-              onClick={() => safeEditor.chain().focus().toggleCallout({ type: "danger" }).run()}
-            >
-              <ShieldAlert className="h-4 w-4" />
-            </ToolbarButton>
-          </ToolbarGroup>
-          <div className="ml-auto px-1.5">
+        <ToolbarRow
+          groups={toolGroups}
+          end={
             <ToolbarButton
               title={focusMode ? "Exit focus mode" : "Focus writing"}
               active={focusMode}
               onClick={() => setFocusMode((current) => !current)}
             >
-              {focusMode ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
+              {focusMode ? <Minimize2 /> : <Maximize2 />}
             </ToolbarButton>
-          </div>
-        </div>
-
-        {state.inTable && (
-        <div className="kb-toolbar-row flex flex-wrap items-center gap-0.5 border-t border-line bg-surface-2/60 px-2 py-1.5" role="group" aria-label="Table editing">
-          <span className="mr-1 px-1.5 text-[13px] font-medium text-fg-3">Table</span>
-          <ToolbarButton
-            title="Add table row"
-            disabled={!state.inTable}
-            onClick={() => safeEditor.chain().focus().addRowAfter().run()}
-          >
-            <TableRowsSplit className="h-4 w-4" />
-          </ToolbarButton>
-
-          <ToolbarButton
-            title="Add table column"
-            disabled={!state.inTable}
-            onClick={() => safeEditor.chain().focus().addColumnAfter().run()}
-          >
-            <TableColumnsSplit className="h-4 w-4" />
-          </ToolbarButton>
-
-          <ToolbarButton
-            title="Toggle table header row"
-            disabled={!state.inTable}
-            onClick={() => safeEditor.chain().focus().toggleHeaderRow().run()}
-          >
-            <PanelTop className="h-4 w-4" />
-          </ToolbarButton>
-
-          <ToolbarButton
-            title="Merge or split table cells"
-            disabled={!state.inTable}
-            onClick={() => safeEditor.chain().focus().mergeOrSplit().run()}
-          >
-            <TableCellsMerge className="h-4 w-4" />
-          </ToolbarButton>
-
-          <ToolbarButton
-            title="Delete table row"
-            disabled={!state.inTable}
-            onClick={() => safeEditor.chain().focus().deleteRow().run()}
-          >
-            <Rows3 className="h-4 w-4" />
-          </ToolbarButton>
-
-          <ToolbarButton
-            title="Delete table column"
-            disabled={!state.inTable}
-            onClick={() => safeEditor.chain().focus().deleteColumn().run()}
-          >
-            <Columns3 className="h-4 w-4" />
-          </ToolbarButton>
-
-          <ToolbarButton
-            title="Delete table"
-            disabled={!state.inTable}
-            onClick={() => safeEditor.chain().focus().deleteTable().run()}
-          >
-            <Trash2 className="h-4 w-4" />
-          </ToolbarButton>
-
-        </div>
-        )}
+          }
+        />
       </div>
 
       <div className="kb-editor-document">

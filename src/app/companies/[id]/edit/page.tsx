@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/app-link";
 import { Building2, ShieldAlert } from "lucide-react";
 import CompanyForm from "@/components/company-form";
 import { EmptyState, PageHeader } from "@/components/ui";

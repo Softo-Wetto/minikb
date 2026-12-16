@@ -1,11 +1,15 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { Fragment, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   Archive,
+  ChevronRight,
   Download,
   ExternalLink,
   FileText,
+  Folder,
+  FolderOpen,
   Image as ImageIcon,
   Loader2,
   MoreHorizontal,
@@ -22,7 +26,14 @@ import {
   replaceAttachment,
 } from "@/lib/pocketbase/client";
 import { getPocketBaseFileUrl } from "@/lib/pocketbase/config";
-import { mergeReplacedAttachment } from "@/lib/attachment-files";
+import {
+  attachmentFolder,
+  filesInFolder,
+  groupByFolder,
+  mergeReplacedAttachment,
+  type FileFolder,
+} from "@/lib/attachment-files";
+import { cn, formatFileSize } from "@/lib/utils";
 import type { Attachment } from "@/types/database";
 
 type AttachmentItem = Pick<
@@ -45,21 +56,6 @@ type AttachmentManagerProps = {
   heading?: string;
 };
 
-function formatFileSize(bytes?: number | null) {
-  if (!bytes || bytes < 1) return null;
-
-  const units = ["B", "KB", "MB", "GB"];
-  let size = bytes;
-  let unitIndex = 0;
-
-  while (size >= 1024 && unitIndex < units.length - 1) {
-    size /= 1024;
-    unitIndex += 1;
-  }
-
-  return `${size >= 10 || unitIndex === 0 ? size.toFixed(0) : size.toFixed(1)} ${units[unitIndex]}`;
-}
-
 function fileKind(mimeType?: string | null, fileName?: string | null) {
   const type = mimeType?.toLowerCase() ?? "";
   const name = fileName?.toLowerCase() ?? "";
@@ -80,6 +76,227 @@ function fileKind(mimeType?: string | null, fileName?: string | null) {
   return { label: extension ?? "File", icon: Paperclip };
 }
 
+function fileUrl(file: AttachmentItem) {
+  const url = getPocketBaseFileUrl(
+    "attachments",
+    file.id,
+    file.file || file.file_path,
+  );
+
+  if (!url || !file.updated_at) return url;
+  const separator = url.includes("?") ? "&" : "?";
+  return `${url}${separator}v=${encodeURIComponent(file.updated_at)}`;
+}
+
+function countLabel(count: number) {
+  return `${count} ${count === 1 ? "file" : "files"}`;
+}
+
+/** Nested rows step in by a little; the column is narrow. */
+function indent(depth: number) {
+  return { paddingLeft: `${0.75 + depth * 0.875}rem` };
+}
+
+function FileRow({
+  file,
+  depth,
+  canManage,
+  busy,
+  onReplace,
+  onDelete,
+}: {
+  file: AttachmentItem;
+  depth: number;
+  canManage: boolean;
+  busy: "replacing" | "deleting" | null;
+  onReplace: () => void;
+  onDelete: () => void;
+}) {
+  const url = fileUrl(file);
+  const kind = fileKind(file.mime_type, file.file_name);
+  const Icon = kind.icon;
+
+  return (
+    <li
+      style={indent(depth)}
+      className="group relative flex items-center gap-3 py-2.5 pr-3 transition-colors hover:bg-surface-2"
+    >
+      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-surface-3 text-fg-2 transition-colors group-hover:text-fg">
+        {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Icon className="h-4 w-4" />}
+      </span>
+
+      <div className="min-w-0 flex-1">
+        {url ? (
+          <a
+            href={url}
+            target="_blank"
+            rel="noreferrer"
+            className="stretched-link block truncate text-sm font-medium text-fg"
+            title={file.file_name}
+          >
+            {file.file_name}
+          </a>
+        ) : (
+          <p className="truncate text-sm font-medium text-fg" title={file.file_name}>
+            {file.file_name}
+          </p>
+        )}
+        <p className="mt-0.5 text-[13px] text-fg-3">
+          {busy === "replacing"
+            ? "Replacing…"
+            : busy === "deleting"
+              ? "Deleting…"
+              : [kind.label, formatFileSize(file.file_size)].filter(Boolean).join(" · ")}
+        </p>
+      </div>
+
+      <div className="relative z-10 flex shrink-0 items-center gap-0.5">
+        {url && (
+          <a
+            href={url}
+            download={file.file_name}
+            className="btn btn-ghost btn-icon btn-sm"
+            aria-label={`Download ${file.file_name}`}
+            title="Download"
+          >
+            <Download className="h-4 w-4" />
+          </a>
+        )}
+
+        {canManage && (
+          <Dropdown
+            label={`More actions for ${file.file_name}`}
+            align="end"
+            buttonClassName="btn btn-ghost btn-icon btn-sm"
+            buttonContent={<MoreHorizontal className="h-4 w-4" />}
+          >
+            {(close) => (
+              <>
+                {url && (
+                  <a
+                    href={url}
+                    target="_blank"
+                    rel="noreferrer"
+                    role="menuitem"
+                    className="menu-item"
+                    onClick={() => close()}
+                  >
+                    <ExternalLink />
+                    Open in new tab
+                  </a>
+                )}
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="menu-item"
+                  disabled={busy !== null}
+                  onClick={() => {
+                    close();
+                    onReplace();
+                  }}
+                >
+                  <RefreshCw />
+                  Replace file
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="menu-item menu-item-danger"
+                  disabled={busy !== null}
+                  onClick={() => {
+                    close();
+                    onDelete();
+                  }}
+                >
+                  <Trash2 />
+                  Delete
+                </button>
+              </>
+            )}
+          </Dropdown>
+        )}
+      </div>
+    </li>
+  );
+}
+
+function FolderRow({
+  folder,
+  depth,
+  open,
+  canManage,
+  busy,
+  onToggle,
+  onDelete,
+}: {
+  folder: FileFolder<AttachmentItem>;
+  depth: number;
+  open: boolean;
+  canManage: boolean;
+  busy: boolean;
+  onToggle: () => void;
+  onDelete: () => void;
+}) {
+  const Icon = open ? FolderOpen : Folder;
+
+  return (
+    <li
+      style={indent(depth)}
+      className="group relative flex items-center gap-3 py-2.5 pr-3 transition-colors hover:bg-surface-2"
+    >
+      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-accent/10 text-accent-fg">
+        {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Icon className="h-4 w-4" />}
+      </span>
+
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-expanded={open}
+        className="stretched-link min-w-0 flex-1 text-left"
+        title={folder.name}
+      >
+        <span className="block truncate text-sm font-medium text-fg">{folder.name}</span>
+        <span className="mt-0.5 block text-[13px] text-fg-3">
+          {busy ? "Deleting…" : [countLabel(folder.count), formatFileSize(folder.bytes)].filter(Boolean).join(" · ")}
+        </span>
+      </button>
+
+      <div className="flex shrink-0 items-center gap-0.5">
+        {canManage && (
+          <div className="relative z-10">
+            <Dropdown
+              label={`More actions for the folder ${folder.name}`}
+              align="end"
+              buttonClassName="btn btn-ghost btn-icon btn-sm"
+              buttonContent={<MoreHorizontal className="h-4 w-4" />}
+            >
+              {(close) => (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="menu-item menu-item-danger"
+                  disabled={busy}
+                  onClick={() => {
+                    close();
+                    onDelete();
+                  }}
+                >
+                  <Trash2 />
+                  Delete folder
+                </button>
+              )}
+            </Dropdown>
+          </div>
+        )}
+        <ChevronRight
+          aria-hidden="true"
+          className={cn("mx-2 h-4 w-4 text-fg-3 transition-transform duration-150", open && "rotate-90")}
+        />
+      </div>
+    </li>
+  );
+}
+
 export default function AttachmentManager({
   attachments,
   articleId,
@@ -87,22 +304,22 @@ export default function AttachmentManager({
   canManage = false,
   heading,
 }: AttachmentManagerProps) {
+  const router = useRouter();
   const [items, setItems] = useState(attachments);
+  const [openFolders, setOpenFolders] = useState<ReadonlySet<string>>(new Set());
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [deletingFolder, setDeletingFolder] = useState<string | null>(null);
   const [replacingId, setReplacingId] = useState<string | null>(null);
   const replacementInputRef = useRef<HTMLInputElement>(null);
   const replacementTargetRef = useRef<AttachmentItem | null>(null);
+  const tree = useMemo(() => groupByFolder(items), [items]);
 
-  function fileUrl(file: AttachmentItem) {
-    const url = getPocketBaseFileUrl(
-      "attachments",
-      file.id,
-      file.file || file.file_path,
-    );
-
-    if (!url || !file.updated_at) return url;
-    const separator = url.includes("?") ? "&" : "?";
-    return `${url}${separator}v=${encodeURIComponent(file.updated_at)}`;
+  function toggleFolder(path: string) {
+    setOpenFolders((current) => {
+      const next = new Set(current);
+      if (!next.delete(path)) next.add(path);
+      return next;
+    });
   }
 
   function chooseReplacement(file: AttachmentItem) {
@@ -123,9 +340,11 @@ export default function AttachmentManager({
     setReplacingId(target.id);
 
     try {
+      const folder = attachmentFolder(target);
       const replacement = await replaceAttachment({
         attachmentId: target.id,
         file: selectedFile,
+        path: folder ? `${folder}/${selectedFile.name}` : undefined,
       });
       const nextItem: AttachmentItem = {
         id: replacement.id,
@@ -138,6 +357,7 @@ export default function AttachmentManager({
       };
 
       setItems((current) => mergeReplacedAttachment(current, nextItem));
+      router.refresh();
       toast.success("File replaced", { description: nextItem.file_name });
     } catch (error) {
       toast.error("Couldn't replace the file", { description: describeError(error) });
@@ -161,12 +381,86 @@ export default function AttachmentManager({
     try {
       await deleteRecord("attachments", file.id);
       setItems((current) => current.filter((item) => item.id !== file.id));
+      router.refresh();
       toast.success("File deleted", { description: file.file_name });
     } catch (error) {
       toast.error("Couldn't delete the file", { description: describeError(error) });
     } finally {
       setDeletingId(null);
     }
+  }
+
+  async function deleteFolder(folder: FileFolder<AttachmentItem>) {
+    const confirmed = await confirmDialog({
+      title: `Delete the folder "${folder.name}"?`,
+      description: `${folder.count === 1 ? "The file" : `All ${folder.count} files`} inside ${folder.count === 1 ? "is" : "are"} removed for everyone. This can't be undone.`,
+      confirmLabel: "Delete folder",
+      tone: "danger",
+    });
+    if (!confirmed) return;
+
+    setDeletingFolder(folder.path);
+    const queue = filesInFolder(items, folder.path);
+    let failure: unknown = null;
+    let left = 0;
+
+    async function worker() {
+      for (let file = queue.shift(); file; file = queue.shift()) {
+        const { id } = file;
+        try {
+          await deleteRecord("attachments", id);
+          setItems((current) => current.filter((item) => item.id !== id));
+        } catch (error) {
+          failure = error;
+          left += 1;
+        }
+      }
+    }
+
+    await Promise.all(Array.from({ length: 4 }, worker));
+    setDeletingFolder(null);
+    router.refresh();
+
+    if (failure) {
+      toast.error(`Couldn't delete ${countLabel(left)} in ${folder.name}`, { description: describeError(failure) });
+    } else {
+      toast.success("Folder deleted", { description: folder.name });
+    }
+  }
+
+  function renderFolder(folder: FileFolder<AttachmentItem>, depth: number): React.ReactNode {
+    return (
+      <>
+        {folder.folders.map((child) => {
+          const open = openFolders.has(child.path);
+          return (
+            <Fragment key={`folder:${child.path}`}>
+              <FolderRow
+                folder={child}
+                depth={depth}
+                open={open}
+                canManage={canManage}
+                busy={deletingFolder === child.path}
+                onToggle={() => toggleFolder(child.path)}
+                onDelete={() => void deleteFolder(child)}
+              />
+              {open && renderFolder(child, depth + 1)}
+            </Fragment>
+          );
+        })}
+        {folder.files.map((file) => (
+          <FileRow
+            key={file.id}
+            file={file}
+            depth={depth}
+            canManage={canManage}
+            busy={replacingId === file.id ? "replacing" : deletingId === file.id ? "deleting" : null}
+            onReplace={() => chooseReplacement(file)}
+            onDelete={() => void deleteAttachment(file)}
+          />
+        ))}
+      </>
+    );
   }
 
   return (
@@ -181,6 +475,7 @@ export default function AttachmentManager({
         ref={replacementInputRef}
         type="file"
         className="sr-only"
+        tabIndex={-1}
         aria-label="Choose replacement file"
         onChange={handleReplacement}
       />
@@ -191,118 +486,7 @@ export default function AttachmentManager({
 
       {items.length > 0 && (
         <ul className="stagger divide-line overflow-hidden rounded-lg border border-line">
-          {items.map((file) => {
-            const url = fileUrl(file);
-            const kind = fileKind(file.mime_type, file.file_name);
-            const size = formatFileSize(file.file_size);
-            const Icon = kind.icon;
-            const busy = deletingId === file.id || replacingId === file.id;
-
-            return (
-              <li
-                key={file.id}
-                className="group relative flex items-center gap-3 px-3 py-2.5 transition-colors hover:bg-surface-2"
-              >
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-surface-3 text-fg-2 transition-colors group-hover:text-fg">
-                  {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Icon className="h-4 w-4" />}
-                </span>
-
-                <div className="min-w-0 flex-1">
-                  {url ? (
-                    <a
-                      href={url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="stretched-link block truncate text-sm font-medium text-fg"
-                      title={file.file_name}
-                    >
-                      {file.file_name}
-                    </a>
-                  ) : (
-                    <p className="truncate text-sm font-medium text-fg" title={file.file_name}>
-                      {file.file_name}
-                    </p>
-                  )}
-                  <p className="mt-0.5 text-[13px] text-fg-3">
-                    {replacingId === file.id
-                      ? "Replacing…"
-                      : deletingId === file.id
-                        ? "Deleting…"
-                        : [kind.label, size].filter(Boolean).join(" · ")}
-                  </p>
-                </div>
-
-                <div className="relative z-10 flex shrink-0 items-center gap-0.5">
-                  {url && (
-                    <>
-                      <a
-                        href={url}
-                        download={file.file_name}
-                        className="btn btn-ghost btn-icon btn-sm"
-                        aria-label={`Download ${file.file_name}`}
-                        title="Download"
-                      >
-                        <Download className="h-4 w-4" />
-                      </a>
-                    </>
-                  )}
-
-                  {canManage && (
-                    <Dropdown
-                      label={`More actions for ${file.file_name}`}
-                      align="end"
-                      buttonClassName="btn btn-ghost btn-icon btn-sm"
-                      buttonContent={<MoreHorizontal className="h-4 w-4" />}
-                    >
-                      {(close) => (
-                        <>
-                          {url && (
-                            <a
-                              href={url}
-                              target="_blank"
-                              rel="noreferrer"
-                              role="menuitem"
-                              className="menu-item"
-                              onClick={() => close()}
-                            >
-                              <ExternalLink />
-                              Open in new tab
-                            </a>
-                          )}
-                          <button
-                            type="button"
-                            role="menuitem"
-                            className="menu-item"
-                            disabled={busy}
-                            onClick={() => {
-                              close();
-                              chooseReplacement(file);
-                            }}
-                          >
-                            <RefreshCw />
-                            Replace file
-                          </button>
-                          <button
-                            type="button"
-                            role="menuitem"
-                            className="menu-item menu-item-danger"
-                            disabled={busy}
-                            onClick={() => {
-                              close();
-                              void deleteAttachment(file);
-                            }}
-                          >
-                            <Trash2 />
-                            Delete
-                          </button>
-                        </>
-                      )}
-                    </Dropdown>
-                  )}
-                </div>
-              </li>
-            );
-          })}
+          {renderFolder(tree, 0)}
         </ul>
       )}
 

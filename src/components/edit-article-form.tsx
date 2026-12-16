@@ -190,6 +190,8 @@ export default function EditArticleForm({
         new URLSearchParams({
           filter: `article_id = "${article.id}"`,
           sort: "-revision_number",
+          // Only the numbers are needed, not 30 copies of the article.
+          fields: "id,revision_number",
           perPage: "30",
         })
       );
@@ -253,6 +255,8 @@ export default function EditArticleForm({
       clearRecovery();
       allowNextNavigation();
       toast.success(draft ? "Draft saved" : article.is_draft ? "Article published" : "Changes saved");
+      // Clear pages loaded ahead of time first, so the next one shows this save.
+      router.refresh();
       router.push(`/articles/${article.id}`);
     } catch (error) {
       toast.error("Couldn't save the article", { description: describeError(error) });

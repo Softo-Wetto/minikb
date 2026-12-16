@@ -201,7 +201,7 @@ function loadComponent<P>(path: string, react: object = React) {
   runInThisContext(`(function(require, module, exports) {${outputText}\n})`)(
     (id: string) => {
       if (id === "react") return react;
-      if (id === "next/link") return { default: "a" };
+      if (id === "@/components/app-link") return { default: "a" };
       if (id === "@/lib/article-favorites") return favorites;
       if (id.startsWith("@/components/")) return { default: () => null };
       if (id.startsWith("@/lib/")) return require(`./${id.slice("@/lib/".length)}.ts`);

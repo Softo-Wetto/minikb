@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   ArrowDown,
   ArrowUp,
@@ -39,6 +40,7 @@ export default function ArticleFolderManager({
 }: {
   initialFolders: ArticleFolderOption[];
 }) {
+  const router = useRouter();
   const [folders, setFolders] = useState(initialFolders);
   const [newFolder, setNewFolder] = useState("");
   const [editing, setEditing] = useState<string | null>(null);
@@ -91,6 +93,7 @@ export default function ArticleFolderManager({
           managed: true,
         })),
       );
+      router.refresh();
     } catch (error) {
       toast.error("Couldn't save the folder order", { description: describeError(error) });
     } finally {
@@ -140,6 +143,7 @@ export default function ArticleFolderManager({
         },
       ]);
       setNewFolder("");
+      router.refresh();
       toast.success(`Folder "${name}" created`);
     } catch (error) {
       toast.error("Couldn't create the folder", { description: describeError(error) });
@@ -212,6 +216,7 @@ export default function ArticleFolderManager({
         ),
       );
       setEditing(null);
+      router.refresh();
       toast.success(`Renamed to "${nextName}"`, { description: `Articles in "${folder.name}" moved with it.` });
     } catch (error) {
       toast.error("Couldn't rename the folder", { description: describeError(error) });
@@ -274,6 +279,7 @@ export default function ArticleFolderManager({
       });
 
       setDeleting(null);
+      router.refresh();
       toast.success(`Folder "${folder.name}" deleted`);
     } catch (error) {
       toast.error("Couldn't delete the folder", { description: describeError(error) });

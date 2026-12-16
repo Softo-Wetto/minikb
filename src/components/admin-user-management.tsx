@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Search, UserPlus } from "lucide-react";
 import Modal from "@/components/modal";
 import { createRecord, getCurrentAuth, updateRecord } from "@/lib/pocketbase/client";
@@ -32,6 +33,7 @@ function formatDate(value?: string | null) {
 }
 
 export default function AdminUserManagement({ users }: { users: AdminUser[] }) {
+  const router = useRouter();
   const [items, setItems] = useState(users);
   const [query, setQuery] = useState("");
   const [roleFilter, setRoleFilter] = useState<AppRole | "all">("all");
@@ -81,6 +83,7 @@ export default function AdminUserManagement({ users }: { users: AdminUser[] }) {
       setItems((current) =>
         current.map((item) => (item.id === user.id ? { ...item, role } : item))
       );
+      router.refresh();
       toast.success(`${user.full_name || user.email || "User"} is now ${roleLabels[role].toLowerCase()}`);
     } catch (error) {
       toast.error("Couldn't change the role", { description: describeError(error) });
@@ -155,6 +158,7 @@ export default function AdminUserManagement({ users }: { users: AdminUser[] }) {
         password: "",
         role: "viewer",
       });
+      router.refresh();
       toast.success(`Added ${email}`, { description: `Role: ${roleLabels[newUser.role]}` });
       setAdding(false);
     } catch (error) {

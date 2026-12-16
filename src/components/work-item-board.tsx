@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/app-link";
 import { useRouter } from "next/navigation";
 import { Check, LoaderCircle, Trash2 } from "lucide-react";
 import { deleteRecord, updateRecord } from "@/lib/pocketbase/client";

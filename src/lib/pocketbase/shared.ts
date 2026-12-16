@@ -8,7 +8,12 @@ import type {
 
 type RequestOptions = RequestInit & {
   token?: string | null;
+  /** Where to send the request. PocketBase unless the app itself answers it. */
+  baseUrl?: string;
 };
+
+/** A stuck connection should end in an error, not an endless spinner. */
+const READ_TIMEOUT_MS = 20_000;
 
 export function normalizeRecord<T extends RawPocketBaseRecord>(
   record: T
@@ -54,9 +59,11 @@ export function escapeFilterValue(value: string) {
 
 export async function pbRequest<T>(
   path: string,
-  { token, headers, ...init }: RequestOptions = {}
+  { token, headers, baseUrl = POCKETBASE_URL, ...init }: RequestOptions = {}
 ): Promise<T> {
-  const response = await fetch(`${POCKETBASE_URL}${path}`, {
+  const isRead = !init.method || init.method === "GET";
+  const response = await fetch(`${baseUrl}${path}`, {
+    ...(isRead ? { signal: AbortSignal.timeout(READ_TIMEOUT_MS) } : {}),
     ...init,
     headers: {
       ...(init.body instanceof FormData ? {} : { "Content-Type": "application/json" }),

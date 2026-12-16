@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/app-link";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import AiArticleDraftButton from "@/components/ai-article-draft-button";
@@ -178,6 +178,8 @@ export default function NewArticleForm({
       clearRecovery();
       allowNextNavigation();
       toast.success(draft ? "Draft saved" : "Article published");
+      // Clear pages loaded ahead of time first, so the next one shows this save.
+      router.refresh();
       router.push(`/articles/${data.id}`);
     } catch (error) {
       toast.error("Couldn't create the article", { description: describeError(error) });

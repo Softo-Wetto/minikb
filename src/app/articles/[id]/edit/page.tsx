@@ -1,10 +1,10 @@
-import Link from "next/link";
+import Link from "@/components/app-link";
 import { FileQuestion } from "lucide-react";
 import EditArticleForm from "@/components/edit-article-form";
 import { EmptyState } from "@/components/ui";
 import { settleConcurrent } from "@/lib/concurrent-loaders";
 import { equalsFilter, getRecord, getRecords } from "@/lib/pocketbase/server";
-import { requireEditor } from "@/lib/auth";
+import { loadWithUser, requireEditor } from "@/lib/auth";
 import { getArticleFolderOptions } from "@/lib/article-folders";
 import type { Article, ArticleRevision, ArticleTemplate, Company, RawPocketBaseRecord } from "@/types/database";
 
@@ -17,10 +17,8 @@ export default async function EditArticlePage({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  await requireEditor();
-
   const { id } = await params;
-  const [articleResult, companiesResult, revisionsResult, templatesResult, articleOptionsResult, folderOptionsResult] = await settleConcurrent([
+  const [, [articleResult, companiesResult, revisionsResult, templatesResult, articleOptionsResult, folderOptionsResult]] = await loadWithUser(requireEditor, () => settleConcurrent([
     () => getRecord<Article>("articles", id),
     () => getRecords<Company>("companies", {
       fields: "id,name",
@@ -41,7 +39,7 @@ export default async function EditArticlePage({
       perPage: 500,
     }),
     () => getArticleFolderOptions(),
-  ]);
+  ]));
 
   const article = articleResult.status === "fulfilled" ? articleResult.value : null;
   const companies = companiesResult.status === "fulfilled"

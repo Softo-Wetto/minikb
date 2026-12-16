@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/app-link";
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { Search, Star, StarOff } from "lucide-react";
 import { EmptyState, PageHeader } from "@/components/ui";

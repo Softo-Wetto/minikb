@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   createRecord,
   getCurrentAuth,
@@ -25,6 +26,7 @@ function booleanValue(value: Json | undefined, fallback = false) {
 }
 
 export default function AdminSettingsForm({ settings, folders }: Props) {
+  const router = useRouter();
   const [items, setItems] = useState(settings);
   const [savingKey, setSavingKey] = useState<string | null>(null);
 
@@ -63,6 +65,7 @@ export default function AdminSettingsForm({ settings, folders }: Props) {
         created_at: new Date().toISOString(),
       });
 
+      router.refresh();
       toast.success(`${setting.label} saved`);
     } catch (error) {
       toast.error(`Couldn't save ${setting.label.toLowerCase()}`, { description: describeError(error) });

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/app-link";
 import { ChevronRight, LockKeyhole, Pin } from "lucide-react";
 import ArticleOutline from "@/components/article-outline";
 import ArticleUtilities from "@/components/article-utilities";
@@ -11,12 +11,13 @@ import { extractArticleLinkIds } from "@/lib/article-editing";
 import { buildArticlesHref } from "@/lib/article-filters";
 import {
   equalsFilter,
+  findRecord,
   getRecord,
   getRecords,
   notEqualsFilter,
 } from "@/lib/pocketbase/server";
 import { escapeFilterValue } from "@/lib/pocketbase/shared";
-import { requireUser } from "@/lib/auth";
+import { loadWithUser, requireUser } from "@/lib/auth";
 import { canEdit } from "@/lib/roles";
 import { formatDate } from "@/lib/utils";
 import type { Article, Attachment, Company } from "@/types/database";
@@ -59,16 +60,8 @@ export default async function ArticlePage({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const profile = await requireUser();
-
   const { id } = await params;
-  let article: Article | null = null;
-
-  try {
-    article = await getRecord<Article>("articles", id);
-  } catch {
-    article = null;
-  }
+  const [profile, article] = await loadWithUser(requireUser, () => findRecord<Article>("articles", id));
 
   if (!article) {
     return (
@@ -91,6 +84,7 @@ export default async function ArticlePage({
     () => getRecords<Attachment>("attachments", {
       filter: equalsFilter("article_id", article.id),
       sort: "-created_at",
+      perPage: 1000,
     }),
     () => article.company_id
       ? getRecord<Company>("companies", article.company_id)

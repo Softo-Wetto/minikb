@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/app-link";
 import {
   ArrowLeft,
   ArrowRight,
@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 import CompanyAvatar from "@/components/company-avatar";
 import { EmptyState, SectionHeading } from "@/components/ui";
-import { requireUser } from "@/lib/auth";
+import { loadWithUser, requireUser } from "@/lib/auth";
 import {
   companyWorkspaceHref,
   normalizeClientView,
@@ -177,7 +177,6 @@ export default async function CompanyPage({
     page?: string | string[];
   }>;
 }) {
-  const profile = await requireUser();
   const { id } = await params;
   const query = await searchParams;
   const view = normalizeClientView(
@@ -185,7 +184,7 @@ export default async function CompanyPage({
   );
   const requestedPage = parsePage(query.page);
 
-  const [companyResult, articleResult, assetResult] = await settleConcurrent([
+  const [profile, [companyResult, articleResult, assetResult]] = await loadWithUser(requireUser, () => settleConcurrent([
     () => getRecord<Company>("companies", id),
     () => getRecords<Article>("articles", {
       fields: "id,title,category,is_draft,updated_at,created_at",
@@ -201,7 +200,7 @@ export default async function CompanyPage({
       page: view === "assets" ? requestedPage : 1,
       perPage: view === "assets" ? 50 : view === "overview" ? 6 : 1,
     }),
-  ]);
+  ]));
 
   const company = companyResult.status === "fulfilled" ? companyResult.value : null;
   const articles = articleResult.status === "fulfilled" ? articleResult.value.items : [];

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { LoaderCircle } from "lucide-react";
 import Modal from "@/components/modal";
 import type { ArticleFormFields } from "@/lib/article-editing";
@@ -15,6 +16,7 @@ export default function SaveArticleTemplateButton({
   fields: ArticleFormFields;
   className?: string;
 }) {
+  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
@@ -46,6 +48,7 @@ export default function SaveArticleTemplateButton({
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
       });
+      router.refresh();
       toast.success("Template saved", { description: name.trim() });
       setOpen(false);
       setName("");

@@ -7,6 +7,12 @@
     "nodejs_compat",
     "global_fetch_strictly_public"
   ],
+  // PocketBase is on one server in Falkenstein, Germany. Without this the Worker
+  // runs next to the visitor (Sydney), and every query it makes while building a
+  // page is a 350 ms round trip. Frankfurt puts those queries at a few ms each.
+  "placement": {
+    "region": "aws:eu-central-1"
+  },
   "assets": {
     "directory": ".open-next/assets",
     "binding": "ASSETS"
